@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Project overrides, loaded after SUMO's stock typemaps.
+     The Metrobus (highway=busway) is left out of this network: discard it on import. -->
+<types>
+    <type id="highway.busway" discard="true"/>
+</types>
