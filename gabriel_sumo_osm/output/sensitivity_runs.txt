@@ -1,0 +1,19 @@
+shipped_peak_seed42          teleports    0  waiting-to-enter    0  running@08:15/08:55  138/ 133  trips  2273  timeLoss   102 s  speed(>2km) 25.5 km/h
+shipped_peak_seed1           teleports    0  waiting-to-enter    0  running@08:15/08:55  132/ 122  trips  2227  timeLoss   100 s  speed(>2km) 25.6 km/h
+shipped_peak_seed2           teleports    0  waiting-to-enter    0  running@08:15/08:55  125/ 114  trips  2122  timeLoss    98 s  speed(>2km) 25.9 km/h
+shipped_peak_seed3           teleports    0  waiting-to-enter    0  running@08:15/08:55  122/ 132  trips  2218  timeLoss   108 s  speed(>2km) 25.1 km/h
+offpeak_seed42               teleports    0  waiting-to-enter    0  running@08:15/08:55   73/  76  trips  1365  timeLoss    87 s  speed(>2km) 25.7 km/h
+volume_x0.3                  teleports    0  waiting-to-enter    0  running@08:15/08:55  110/ 100  trips  1748  timeLoss    93 s  speed(>2km) 26.6 km/h
+volume_x0.4                  teleports    0  waiting-to-enter    0  running@08:15/08:55  138/ 133  trips  2273  timeLoss   102 s  speed(>2km) 25.5 km/h
+volume_x0.5                  teleports    3  waiting-to-enter   78  running@08:15/08:55  219/ 266  trips  2678  timeLoss   174 s  speed(>2km) 18.9 km/h
+volume_x0.55                 teleports    0  waiting-to-enter   38  running@08:15/08:55  218/ 304  trips  2828  timeLoss   182 s  speed(>2km) 19.2 km/h
+volume_x0.6                  teleports    2  waiting-to-enter  145  running@08:15/08:55  264/ 302  trips  3055  timeLoss   220 s  speed(>2km) 16.8 km/h
+volume_x0.7                  teleports  112  waiting-to-enter  868  running@08:15/08:55  359/ 853  trips  2344  timeLoss   278 s  speed(>2km) 13.3 km/h
+volume_x1.0                  teleports  162  waiting-to-enter 2514  running@08:15/08:55  561/1134  trips  2268  timeLoss   387 s  speed(>2km) 11.1 km/h
+cycle_80s                    teleports    0  waiting-to-enter    0  running@08:15/08:55  142/ 126  trips  2274  timeLoss   102 s  speed(>2km) 25.4 km/h
+cycle_100s                   teleports    0  waiting-to-enter    0  running@08:15/08:55  136/ 127  trips  2280  timeLoss   104 s  speed(>2km) 25.0 km/h
+cycle_120s                   teleports    0  waiting-to-enter    0  running@08:15/08:55  141/ 150  trips  2274  timeLoss   115 s  speed(>2km) 24.8 km/h
+no_green_wave                teleports    0  waiting-to-enter    0  running@08:15/08:55  132/ 129  trips  2269  timeLoss   104 s  speed(>2km) 26.9 km/h
+ped_speed_1.2                teleports    0  waiting-to-enter    0  running@08:15/08:55  128/ 117  trips  2287  timeLoss    86 s  speed(>2km) 28.2 km/h
+no_tidal_split               teleports    0  waiting-to-enter    0  running@08:15/08:55  150/ 154  trips  2398  timeLoss   107 s  speed(>2km) 24.3 km/h
+offpeak_signals_at_peak      teleports    0  waiting-to-enter    0  running@08:15/08:55  134/ 127  trips  2284  timeLoss    97 s  speed(>2km) 25.6 km/h

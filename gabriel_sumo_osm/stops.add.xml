@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-07T01:25:41.116933+00:00 by Eclipse SUMO netconvert 1.29.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <type-files value="/usr/local/lib/python3.13/site-packages/sumo/data/typemap/osmNetconvert.typ.xml,/usr/local/lib/python3.13/site-packages/sumo/data/typemap/osmNetconvertUrbanDe.typ.xml,/usr/local/lib/python3.13/site-packages/sumo/data/typemap/osmNetconvertPedestrians.typ.xml,boavista_overrides.typ.xml"/>
+        <osm-files value="boavista.osm"/>
+    </input>
+
+    <output>
+        <output-file value="boavista.net.xml"/>
+        <output.street-names value="true"/>
+        <output.original-names value="true"/>
+        <ptstop-output value="stops.add.xml"/>
+        <ptline-output value="lines.xml"/>
+    </output>
+
+    <projection>
+        <proj.utm value="true"/>
+    </projection>
+
+    <tls_building>
+        <tls.yellow.time value="3"/>
+        <tls.allred.time value="2"/>
+    </tls_building>
+
+    <junctions>
+        <no-turnarounds.except-deadend value="true"/>
+        <junctions.join value="true"/>
+        <junctions.join-dist value="15"/>
+        <junctions.join-exclude value="12336208013,12336208010,2104723877,12377592427,12377592428,12377599803,12377587517,12377587518,12377586271,12377586268,9025065573,-27028,-27328,-27330,-28399,-28401,-28404,-28871,-28872,-28874,-28876,-28877,-28878,-28879,-28971,-28980,-29001,-29032,-29034,-29038,-29043,-29049,-29050,-29051,-29059,-29066,-29111,-29121,-29124,-29201,-29206,-29211,-29213,-29214,-29218,-29224,-29248,-29250,-29257,-29258,-29259,-29262,-29263,-29266,-29267,-29270,-29284,-29289,-29320,-29327,-29329,-29353,-29359,-29374,-29376,-29377,-29399,-29454,-29455,-29457,-29462,-29463,-29464,-29467,-29470,-29473,-29481,-29487,-29555,-29752,-29757,-29760,-29765,-29769,-29773,-29776,-29777,-30560,-30561,-30594,-30597,-30601,-30608,-30609,-30610,-30612,-30625,-30631,-30632,-30633,-30641,-30643,-30645,-30646,-30687,-30832,-36463,-36472,-36477,-36479,-36484,-36489,-36493,-36498,-36504,-36512,-36513,111798983,112675714,2196607370,2453054042,2460613844,2460613847,2460613849,2460613852,2460613854,2505165678,2505165681,4332432967,4332432968,4332432969,4463858994,5284452746,5284452752,5284452790,5284452807,6628663162,6628663163,8267894283,8267894284,8267894285,8267907710,8267907711,8267907712,9025059597,9025059598,9025059609,9025065521,9025065560,9026838527,9026838528,9026838530,9028882797,9028882798,9028882799,9028882800,9028882801,9029306310,9029306311,9032808515,9032880319,9033242025,9033242029,9037852791,10832286460,10832286461,10832286465,10832286466,12085975046,12104678401,12104678403,12105996445,12106041017,12106041018,12335957161,12336208014,12336214016,12336214018,12336214019,12336214020,12336223615,12336223616,12377586270,12396326899,12514870306,12514870308,12514870313,12514870314,12514870316,12514870319,12514870339,12514870340,12514870341,12514870342,12514870343,12514870345,12514870346,12514870347,12514870348,12514870349,12514870351,12514870352,12514870353,12514870355,12514870357,12514870358,12514870359,12514870360,12883584549"/>
+    </junctions>
+
+    <pedestrian>
+        <sidewalks.guess value="true"/>
+        <sidewalks.guess.exclude value=""/>
+        <crossings.guess value="true"/>
+        <walkingareas value="true"/>
+    </pedestrian>
+
+    <formats>
+        <osm.lane-access value="true"/>
+        <osm.sidewalks value="true"/>
+        <osm.turn-lanes value="true"/>
+    </formats>
+
+</netconvertConfiguration>
+-->
+
+<additional xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/additional_file.xsd">
+    <busStop id="-27307" name="Serralves" lane="-1436#2_1" startPos="10.07" endPos="25.07" friendlyPos="true"/>
+    <busStop id="-27336" name="Serralves" lane="--1436#2_1" startPos="112.85" endPos="127.85" friendlyPos="true"/>
+    <busStop id="-28373" name="Pinheiro Manso" lane="-1772#3_1" startPos="11.69" endPos="26.69" friendlyPos="true"/>
+    <busStop id="-28994" name="Foco" lane="-1874#0_1" startPos="59.96" endPos="74.96" friendlyPos="true"/>
+    <busStop id="-29115" name="Foco" lane="-1878#5_1" startPos="0.00" endPos="9.73" friendlyPos="true"/>
+    <busStop id="-29563" name="Gomes da Costa 1" lane="-1989_1" startPos="9.45" endPos="24.45" friendlyPos="true"/>
+    <busStop id="-29741" name="Pinheiro Manso" lane="-1595_1" startPos="36.39" endPos="51.39" friendlyPos="true"/>
+    <busStop id="-29928" name="Pinheiro Manso" lane="-1605#0_1" startPos="0.00" endPos="15.00" friendlyPos="true"/>
+    <busStop id="-30354" name="Bessa" lane="-1543_1" startPos="31.18" endPos="46.18" friendlyPos="true"/>
+    <busStop id="-30701" name="Bessa" lane="-1566#3_1" startPos="0.00" endPos="15.00" friendlyPos="true"/>
+    <busStop id="-30740" name="Bessa" lane="-2184#1_1" startPos="33.50" endPos="48.50" friendlyPos="true"/>
+    <busStop id="-30866" name="Bessa" lane="-1573#1_1" startPos="13.36" endPos="28.36" friendlyPos="true"/>
+    <busStop id="12407531383" name="Boavista (Mercado)" lane="13848825_1" startPos="9.44" endPos="24.44" friendlyPos="true" lines="209 903 902 204"/>
+    <busStop id="2094745998" name="Boavista Casa da Música" lane="219527968#1_1" startPos="73.36" endPos="88.36" friendlyPos="true" lines="203 204 209 403 803 902 508 903"/>
+    <busStop id="2104535590" name="Boavista Casa da Música" lane="199488827#0_1" startPos="59.54" endPos="74.54" friendlyPos="true" lines="208 507 403 803 903 902 204"/>
+    <busStop id="2104535594" name="Boavista Casa da Música" lane="608418573#0_1" startPos="0.90" endPos="15.90" friendlyPos="true" lines="502 201 303 402 2M 203 504"/>
+    <busStop id="2111165211" name="António Cardoso" lane="975258841_1" startPos="50.96" endPos="65.96" friendlyPos="true" lines="502 203 2M 201"/>
+    <busStop id="2111173617" name="Agramonte" lane="250949165#1_1" startPos="80.48" endPos="95.48" friendlyPos="true" lines="504 502 203 2M 201"/>
+    <busStop id="2111182750" name="Boavista (Cemitério)" lane="1164709462#0_1" startPos="1.02" endPos="16.02" friendlyPos="true" lines="504 502 203 303 403 13M 2M 201"/>
+    <busStop id="2111191676" name="Agramonte" lane="705491645#0_1" startPos="107.84" endPos="122.84" friendlyPos="true" lines="502 201 2M 203 504"/>
+    <busStop id="2111201749" name="António Cardoso" lane="1177704379_1" startPos="49.05" endPos="64.05" friendlyPos="true" lines="502 201 2M 203"/>
+    <busStop id="2165692643" name="António Patrício" lane="28394276#1_1" startPos="62.94" endPos="77.94" friendlyPos="true" lines="504"/>
+    <busStop id="2168863290" name="Boavista Casa da Música" lane="232445175#0_1" startPos="59.15" endPos="74.15" friendlyPos="true" lines="601 501 202"/>
+    <busStop id="2250844734" name="Boavista (Correios)" lane="608418576#0_1" startPos="20.42" endPos="35.42" friendlyPos="true" lines="302 402 508"/>
+    <busStop id="2250848833" name="Boavista Brasília" lane="13854848#2_1" startPos="18.95" endPos="33.95" friendlyPos="true" lines="502 202 2M"/>
+    <busStop id="4368011918" name="Boavista Casa da Música" lane="219527968#1_1" startPos="41.10" endPos="56.10" friendlyPos="true" lines="504 501 208 601 202 507 13M 2046 9511"/>
+    <busStop id="5494272525" name="BCM4" lane="232445175#0_1" startPos="58.92" endPos="73.92" friendlyPos="true"/>
+    <busStop id="5494274786" name="Boavista (Brasília)" lane="13854847#0_1" startPos="30.89" endPos="45.89" friendlyPos="true"/>
+    <busStop id="6894111786" name="BCM1" lane="608418573#0_1" startPos="0.00" endPos="15.00" friendlyPos="true"/>
+    <busStop id="6894111788" name="APT1" lane="28394276#1_1" startPos="60.55" endPos="75.55" friendlyPos="true"/>
+    <busStop id="9313283596" name="BCM3" lane="608418576#0_1" startPos="19.44" endPos="34.44" friendlyPos="true"/>
+    <busStop id="9321127087" name="BCM3" lane="219527968#1_1" startPos="42.44" endPos="57.44" friendlyPos="true" lines="601 13M 9511"/>
+    <busStop id="9321967102" name="Boavista Brasília" lane="13854847#0_1" startPos="11.44" endPos="26.44" friendlyPos="true" lines="502 202 2M"/>
+</additional>

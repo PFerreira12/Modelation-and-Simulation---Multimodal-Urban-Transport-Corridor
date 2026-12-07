@@ -1,0 +1,2 @@
+823 phases checked in tls_peak.add.xml; conflicting 'G'/'G' link pairs: 0
+823 phases checked in tls_offpeak.add.xml; conflicting 'G'/'G' link pairs: 0
