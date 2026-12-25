@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Boavista extended corridor, weekday OFF-PEAK hour (e.g. 10:00-11:00; t=0 is 09:45). 0-900 s warm-up,
+     900-4500 s = analysis hour. Signals: tls_offpeak.add.xml (70 s cycle). See REPORT.md. -->
+<configuration>
+    <input>
+        <net-file value="boavista.net.xml"/>
+        <route-files value="boavista_offpeak.rou.xml"/>
+        <additional-files value="stops.add.xml,tls_offpeak.add.xml"/>
+    </input>
+    <time>
+        <begin value="0"/>
+        <end value="4500"/>
+        <step-length value="0.5"/>
+    </time>
+    <processing>
+        <time-to-teleport value="300"/>
+        <ignore-route-errors value="true"/>
+    </processing>
+    <random_number>
+        <seed value="42"/>
+    </random_number>
+    <output>
+        <tripinfo-output value="output/tripinfo_offpeak.xml"/>
+        <summary-output value="output/summary_offpeak.xml"/>
+    </output>
+    <report>
+        <duration-log.statistics value="true"/>
+        <no-step-log value="true"/>
+    </report>
+</configuration>

@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-07 01:09:17.631737 by Eclipse SUMO ptlines2flows.py v1.29.0
+<configuration>
+    <net-file value="boavista.net.xml"/>
+    <ptlines-file value="tools/lines_daytime.xml"/>
+    <ptstops-file value="stops.add.xml"/>
+    <output-file value="tools/bus_ptlines_raw.rou.xml"/>
+    <period value="1200.0"/>
+    <end value="4500.0"/>
+    <min-stops value="1"/>
+    <use-osm-routes value="True"/>
+    <extend-to-fringe value="True"/>
+    <random-begin value="True"/>
+    <seed value="42"/>
+    <ignore-errors value="True"/>
+</configuration>
+-->
+
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <vType id="bus" vClass="bus"/>
+    <vType id="tram" vClass="tram"/>
+    <vType id="train" vClass="rail"/>
+    <vType id="subway" vClass="subway"/>
+    <vType id="light_rail" vClass="rail_urban"/>
+    <vType id="monorail" vClass="rail_urban"/>
+    <vType id="trolleybus" vClass="bus"/>
+    <vType id="minibus" vClass="bus"/>
+    <vType id="share_taxi" vClass="taxi"/>
+    <vType id="aerialway" vClass="cable_car" length="2.5" width="2" personCapacity="4"/>
+    <vType id="ferry" vClass="ship"/>
+    <route id="bus_201:0" color="24,126,194" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 608418578#0 608418578#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 454038641#0 454038641#1 1314938959#0 1314938959#1 1314938961 1177650955 705491647#0 705491647#1 705491647#2 705491645#0 705491645#1 705491645#2 705491645#3 1338168632 1338168786#0 1338168786#1 1338168786#2 1338168787 1338168631#0 1338168631#1 975674101#0 975674101#1 1177704379 224647868#0 224647868#1 224647868#2 1184878071 1184878070 1184878072 546881512 1391835488#0 1391835488#1" >
+        <stop busStop="2104535594" duration="20" until="74.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2111191676" duration="20" until="150.0"/> <!-- Agramonte -->
+        <stop busStop="2111201749" duration="20" until="224.0"/> <!-- António Cardoso -->
+    </route>
+    <route id="bus_201:1" color="24,126,194" edges="1352740784#0 1352740784#1 1323840157#0 1323840157#1 1323840157#2 1323840157#3 1323840157#4 975258841 975674105#0 975674105#1 975674105#2 975674104 1338168629#0 1338168629#1 1338168629#2 1338168629#3 1338168630 1184878069#0 1184878069#1 1184878069#2 250949165#0 250949165#1 1177650958 1177650957#0 1177650957#1 975255152#0 975255152#1 705491646 1314938962#0 1314938962#1 1314938960 705491648#0 705491648#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2111165211" duration="20" until="68.0"/> <!-- António Cardoso -->
+        <stop busStop="2111173617" duration="20" until="142.0"/> <!-- Agramonte -->
+        <stop busStop="2111182750" duration="20" until="218.0"/> <!-- Boavista (Cemitério) -->
+    </route>
+    <route id="bus_202:0" color="24,126,194" edges="741767468#0 741767468#1 232445175#0 232445175#1 988312264 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 608418577 13854848#0 13854848#1 13854848#2" >
+        <stop busStop="2168863290" duration="20" until="49.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2250848833" duration="20" until="137.0"/> <!-- Boavista Brasília -->
+    </route>
+    <route id="bus_202:1" color="24,126,194" edges="13854847#0 13854847#1 13854847#2 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="9321967102" duration="20" until="48.0"/> <!-- Boavista Brasília -->
+        <stop busStop="4368011918" duration="20" until="116.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_203:0" color="24,126,194" edges="1352740784#0 1352740784#1 1323840157#0 1323840157#1 1323840157#2 1323840157#3 1323840157#4 975258841 975674105#0 975674105#1 975674105#2 975674104 1338168629#0 1338168629#1 1338168629#2 1338168629#3 1338168630 1184878069#0 1184878069#1 1184878069#2 250949165#0 250949165#1 1177650958 1177650957#0 1177650957#1 975255152#0 975255152#1 705491646 1314938962#0 1314938962#1 1314938960 705491648#0 705491648#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2111165211" duration="20" until="57.0"/> <!-- António Cardoso -->
+        <stop busStop="2111173617" duration="20" until="133.0"/> <!-- Agramonte -->
+        <stop busStop="2111182750" duration="20" until="209.0"/> <!-- Boavista (Cemitério) -->
+        <stop busStop="2094745998" duration="20" until="288.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_203:1" color="24,126,194" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 454038641#0 454038641#1 1314938959#0 1314938959#1 1314938961 1177650955 705491647#0 705491647#1 705491647#2 705491645#0 705491645#1 705491645#2 705491645#3 1338168632 1338168786#0 1338168786#1 1338168786#2 1338168787 1338168631#0 1338168631#1 975674101#0 975674101#1 1177704379 224647868#0 224647868#1 224647868#2 1184878071 1184878070 1184878072 546881512 1391835488#0 1391835488#1" >
+        <stop busStop="2104535594" duration="20" until="62.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2111191676" duration="20" until="139.0"/> <!-- Agramonte -->
+        <stop busStop="2111201749" duration="20" until="213.0"/> <!-- António Cardoso -->
+    </route>
+    <route id="bus_2046:0" color="223,91,53" edges="-434882592#2 -434882592#1 -434882592#0 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="4368011918" duration="20" until="85.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_204:0" color="24,126,194" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="89.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_204:1" color="24,126,194" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535590" duration="20" until="45.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="12407531383" duration="20" until="124.0"/> <!-- Boavista (Mercado) -->
+    </route>
+    <route id="bus_208:0" color="24,126,194" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535590" duration="20" until="43.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_208:1" color="24,126,194" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="4368011918" duration="20" until="78.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_209:0" color="24,126,194" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="123.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_209:1" color="24,126,194" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="12407531383" duration="20" until="86.0"/> <!-- Boavista (Mercado) -->
+    </route>
+    <route id="bus_302:0" color="24,126,194" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231300#0 1307231300#1 -13715172#2 -13715172#1 -13715172#0" >
+        <stop busStop="2250844734" duration="20" until="61.0"/> <!-- Boavista (Correios) -->
+    </route>
+    <route id="bus_303:0" color="24,126,194" edges="13715172#0 13715172#1 13715172#2 1307231301 189908446 608418578#0 608418578#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535594" duration="20" until="61.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2111182750" duration="20" until="123.0"/> <!-- Boavista (Cemitério) -->
+    </route>
+    <route id="bus_402:0" color="24,126,194" edges="-434882592#2 -434882592#1 -434882592#0 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231300#0 1307231300#1 -13715172#2 -13715172#1 -13715172#0" >
+        <stop busStop="2250844734" duration="20" until="80.0"/> <!-- Boavista (Correios) -->
+    </route>
+    <route id="bus_402:1" color="24,126,194" edges="13715172#0 13715172#1 13715172#2 1307231301 189908446 608418578#0 608418578#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535594" duration="20" until="62.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_403:0" color="24,126,194" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535590" duration="20" until="44.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2111182750" duration="20" until="109.0"/> <!-- Boavista (Cemitério) -->
+    </route>
+    <route id="bus_403:1" color="24,126,194" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="80.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_501:0" color="252,209,22" edges="741767468#0 741767468#1 232445175#0 232445175#1 988312264 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2168863290" duration="20" until="81.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_501:1" color="252,209,22" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="4368011918" duration="20" until="78.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_502:0" color="252,209,22" edges="1352740784#0 1352740784#1 1323840157#0 1323840157#1 1323840157#2 1323840157#3 1323840157#4 975258841 975674105#0 975674105#1 975674105#2 975674104 1338168629#0 1338168629#1 1338168629#2 1338168629#3 1338168630 1184878069#0 1184878069#1 1184878069#2 250949165#0 250949165#1 1177650958 1177650957#0 1177650957#1 975255152#0 975255152#1 705491646 1314938962#0 1314938962#1 1314938960 705491648#0 705491648#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 608418577 13854848#0 13854848#1 13854848#2" >
+        <stop busStop="2111165211" duration="20" until="58.0"/> <!-- António Cardoso -->
+        <stop busStop="2111173617" duration="20" until="140.0"/> <!-- Agramonte -->
+        <stop busStop="2111182750" duration="20" until="221.0"/> <!-- Boavista (Cemitério) -->
+        <stop busStop="2250848833" duration="20" until="281.0"/> <!-- Boavista Brasília -->
+    </route>
+    <route id="bus_502:1" color="252,209,22" edges="13854847#0 13854847#1 13854847#2 608418576#0 608418576#1 608418576#2 1307231299 189908446 608418578#0 608418578#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 454038641#0 454038641#1 1314938959#0 1314938959#1 1314938961 1177650955 705491647#0 705491647#1 705491647#2 705491645#0 705491645#1 705491645#2 705491645#3 1338168632 1338168786#0 1338168786#1 1338168786#2 1338168787 1338168631#0 1338168631#1 975674101#0 975674101#1 1177704379 224647868#0 224647868#1 224647868#2 1184878071 1184878070 1184878072 546881512 1391835488#0 1391835488#1" >
+        <stop busStop="9321967102" duration="20" until="39.0"/> <!-- Boavista Brasília -->
+        <stop busStop="2104535594" duration="20" until="136.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2111191676" duration="20" until="214.0"/> <!-- Agramonte -->
+        <stop busStop="2111201749" duration="20" until="291.0"/> <!-- António Cardoso -->
+    </route>
+    <route id="bus_504:0" color="252,209,22" edges="1016617005#0 1016617005#1 1016617005#2 250949165#0 250949165#1 1177650958 1177650957#0 1177650957#1 975255152#0 975255152#1 705491646 1314938962#0 1314938962#1 1314938960 705491648#0 705491648#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2111173617" duration="20" until="61.0"/> <!-- Agramonte -->
+        <stop busStop="2111182750" duration="20" until="136.0"/> <!-- Boavista (Cemitério) -->
+        <stop busStop="4368011918" duration="20" until="260.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_504:1" color="252,209,22" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 454038641#0 454038641#1 1314938959#0 1314938959#1 1314938961 1177650955 705491647#0 705491647#1 705491647#2 705491645#0 705491645#1 705491645#2 705491645#3 1338168632 1338168786#0 1338168786#1 1338168786#2 1338168787 1338168631#0 1338168631#1 975674101#0 975674101#1 1177704379 173372580#0 173372580#1 173372580#2 28394276#0 28394276#1" >
+        <stop busStop="2104535594" duration="20" until="76.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="2111191676" duration="20" until="151.0"/> <!-- Agramonte -->
+        <stop busStop="2165692643" duration="20" until="239.0"/> <!-- António Patrício -->
+    </route>
+    <route id="bus_507:0" color="252,209,22" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="4368011918" duration="20" until="77.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_507:1" color="252,209,22" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 -128245297#2 -128245297#1 -128245297#0" >
+        <stop busStop="2104535590" duration="20" until="44.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_508:0" color="252,209,22" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231300#0 1307231300#1 -13715172#2 -13715172#1 -13715172#0" >
+        <stop busStop="2250844734" duration="20" until="94.0"/> <!-- Boavista (Correios) -->
+    </route>
+    <route id="bus_508:1" color="252,209,22" edges="13715172#0 13715172#1 13715172#2 1307231301 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="68.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_601:0" color="0,172,0" edges="741767468#0 741767468#1 232445175#0 232445175#1 988312264 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 741767467#0 741767467#1 741767467#2 -128245297#2 -128245297#1 -128245297#0" >
+        <stop busStop="2168863290" duration="20" until="49.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_601:1" color="0,172,0" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="9321127087" duration="20" until="113.0"/> <!-- BCM3 -->
+    </route>
+    <route id="bus_803:0" color="163,71,255" edges="-434882592#2 -434882592#1 -434882592#0 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="93.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_803:1" color="163,71,255" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535590" duration="20" until="43.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_902:0" color="255,121,0" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535590" duration="20" until="62.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="12407531383" duration="20" until="140.0"/> <!-- Boavista (Mercado) -->
+    </route>
+    <route id="bus_902:1" color="255,121,0" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="83.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_903:0" color="255,121,0" edges="199488827#0 199488827#1 1164717213 608418573#0 608418573#1 608418573#2 734269564#0 734269564#1 734269564#2 608418575#0 608418575#1 608418574#0 608418574#1 608418574#2 608418574#3 1164709462#0 1164709462#1 1164709462#2 434882592#0 434882592#1 434882592#2 13848825" >
+        <stop busStop="2104535590" duration="20" until="49.0"/> <!-- Boavista Casa da Música -->
+        <stop busStop="12407531383" duration="20" until="126.0"/> <!-- Boavista (Mercado) -->
+    </route>
+    <route id="bus_903:1" color="255,121,0" edges="128245297#0 128245297#1 128245297#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="2094745998" duration="20" until="87.0"/> <!-- Boavista Casa da Música -->
+    </route>
+    <route id="bus_9511:0" color="152,196,85" edges="-434882592#2 -434882592#1 -434882592#0 741767467#0 741767467#1 741767467#2 608418577 608418580#0 608418580#1 608418576#0 608418576#1 608418576#2 1307231299 189908446 219527968#0 219527968#1" >
+        <stop busStop="9321127087" duration="20" until="79.0"/> <!-- BCM3 -->
+    </route>
+    <flow id="bus_504:0" type="bus" route="bus_504:0" begin="7.0" end="4507.0" period="1200" line="504:0" >
+        <param key="name" value="504: Norteshopping ⇒ Boavista"/>
+        <param key="completeness" value="0.09"/>
+    </flow>
+    <flow id="bus_202:0" type="bus" route="bus_202:0" begin="264.0" end="4764.0" period="1200" line="202:0" >
+        <param key="name" value="202: Passeio Alegre ⇒ Aliados"/>
+        <param key="completeness" value="0.06"/>
+    </flow>
+    <flow id="bus_202:1" type="bus" route="bus_202:1" begin="267.0" end="4767.0" period="1200" line="202:1" >
+        <param key="name" value="202: Aliados ⇒ Passeio Alegre"/>
+        <param key="completeness" value="0.07"/>
+    </flow>
+    <flow id="bus_203:0" type="bus" route="bus_203:0" begin="330.0" end="4830.0" period="1200" line="203:0" >
+        <param key="name" value="203: Castelo do Queijo ⇒ Marquês"/>
+        <param key="completeness" value="0.12"/>
+    </flow>
+    <flow id="bus_204:0" type="bus" route="bus_204:0" begin="403.0" end="4903.0" period="1200" line="204:0" >
+        <param key="name" value="204: Foz ⇒ Hospital de São João"/>
+        <param key="completeness" value="0.03"/>
+    </flow>
+    <flow id="bus_209:0" type="bus" route="bus_209:0" begin="408.0" end="4908.0" period="1200" line="209:0" >
+        <param key="name" value="209: Pasteleira ⇒ Prelada"/>
+        <param key="completeness" value="0.06"/>
+    </flow>
+    <flow id="bus_209:1" type="bus" route="bus_209:1" begin="454.0" end="4954.0" period="1200" line="209:1" >
+        <param key="name" value="209: Prelada ⇒ Pasteleira"/>
+        <param key="completeness" value="0.07"/>
+    </flow>
+    <flow id="bus_507:0" type="bus" route="bus_507:0" begin="506.0" end="5006.0" period="1200" line="507:0" >
+        <param key="name" value="507: Cordoaria ⇒ Mar Shopping"/>
+        <param key="completeness" value="0.02"/>
+    </flow>
+    <flow id="bus_507:1" type="bus" route="bus_507:1" begin="606.0" end="5106.0" period="1200" line="507:1" >
+        <param key="name" value="507: Mar Shopping ⇒ Cordoaria"/>
+        <param key="completeness" value="0.02"/>
+    </flow>
+    <flow id="bus_302:0" type="bus" route="bus_302:0" begin="643.0" end="5143.0" period="1200" line="302:0" >
+        <param key="name" value="302: Circular (Aliados ⇒ Damião de Góis)"/>
+        <param key="completeness" value="0.04"/>
+    </flow>
+    <flow id="bus_303:0" type="bus" route="bus_303:0" begin="653.0" end="5153.0" period="1200" line="303:0" >
+        <param key="name" value="303: Circular (Praça da Liberdade ⇒ Constituição)"/>
+        <param key="completeness" value="0.07"/>
+    </flow>
+    <flow id="bus_601:0" type="bus" route="bus_601:0" begin="30.0" end="4530.0" period="1200" line="601:0" >
+        <param key="name" value="601: Aeroporto ⇒ Cordoaria (via MARShopping)"/>
+        <param key="completeness" value="0.04"/>
+    </flow>
+    <flow id="bus_402:0" type="bus" route="bus_402:0" begin="662.0" end="5162.0" period="1200" line="402:0" >
+        <param key="name" value="402: Boavista ⇒ São Roque"/>
+        <param key="completeness" value="0.04"/>
+    </flow>
+    <flow id="bus_402:1" type="bus" route="bus_402:1" begin="707.0" end="5207.0" period="1200" line="402:1" >
+        <param key="name" value="402: São Roque ⇒ Boavista"/>
+        <param key="completeness" value="0.05"/>
+    </flow>
+    <flow id="bus_403:0" type="bus" route="bus_403:0" begin="724.0" end="5224.0" period="1200" line="403:0" >
+        <param key="name" value="403: Boavista (Casa da Música) ⇒ Campanhã"/>
+        <param key="completeness" value="0.09"/>
+    </flow>
+    <flow id="bus_403:1" type="bus" route="bus_403:1" begin="742.0" end="5242.0" period="1200" line="403:1" >
+        <param key="name" value="403: Campanhã ⇒ Boavista (Casa da Música)"/>
+        <param key="completeness" value="0.04"/>
+    </flow>
+    <flow id="bus_803:0" type="bus" route="bus_803:0" begin="767.0" end="5267.0" period="1200" line="803:0" >
+        <param key="name" value="803: Boavista ⇒ Rio Tinto (Esc. Sec.)"/>
+        <param key="completeness" value="0.02"/>
+    </flow>
+    <flow id="bus_803:1" type="bus" route="bus_803:1" begin="779.0" end="5279.0" period="1200" line="803:1" >
+        <param key="name" value="803: Rio Tinto (Esc. Sec.) ⇒ Boavista"/>
+        <param key="completeness" value="0.02"/>
+    </flow>
+    <flow id="bus_903:0" type="bus" route="bus_903:0" begin="812.0" end="5312.0" period="1200" line="903:0" >
+        <param key="name" value="903: Boavista ⇒ Laborim"/>
+        <param key="completeness" value="0.05"/>
+    </flow>
+    <flow id="bus_902:0" type="bus" route="bus_902:0" begin="837.0" end="5337.0" period="1200" line="902:0" >
+        <param key="name" value="902: Boavista ⇒ Lavadores"/>
+        <param key="completeness" value="0.07"/>
+    </flow>
+    <flow id="bus_902:1" type="bus" route="bus_902:1" begin="875.0" end="5375.0" period="1200" line="902:1" >
+        <param key="name" value="902: Lavadores ⇒ Boavista"/>
+        <param key="completeness" value="0.04"/>
+    </flow>
+    <flow id="bus_2046:0" type="bus" route="bus_2046:0" begin="883.0" end="5383.0" period="1200" line="2046:0" >
+        <param key="name" value="2046 - Santa Maria da Feira (Zona Comercial) - Boavista (Casa da Música)"/>
+        <param key="completeness" value="0.25"/>
+    </flow>
+    <flow id="bus_501:0" type="bus" route="bus_501:0" begin="36.0" end="4536.0" period="1200" line="501:0" >
+        <param key="name" value="501: Matosinhos (Praia) ⇒ Aliados"/>
+        <param key="completeness" value="0.03"/>
+    </flow>
+    <flow id="bus_9511:0" type="bus" route="bus_9511:0" begin="966.0" end="5466.0" period="1200" line="9511:0" >
+        <param key="name" value="9511 - Espinho (Estação Vouga) - Boavista (Casa da Música)"/>
+        <param key="completeness" value="0.17"/>
+    </flow>
+    <flow id="bus_201:1" type="bus" route="bus_201:1" begin="968.0" end="5468.0" period="1200" line="201:1" >
+        <param key="name" value="201: Viso ⇒ Aliados"/>
+        <param key="completeness" value="0.13"/>
+    </flow>
+    <flow id="bus_203:1" type="bus" route="bus_203:1" begin="971.0" end="5471.0" period="1200" line="203:1" >
+        <param key="name" value="203: Marquês ⇒ Castelo do Queijo"/>
+        <param key="completeness" value="0.10"/>
+    </flow>
+    <flow id="bus_204:1" type="bus" route="bus_204:1" begin="995.0" end="5495.0" period="1200" line="204:1" >
+        <param key="name" value="204: Hospital de São João ⇒ Foz"/>
+        <param key="completeness" value="0.06"/>
+    </flow>
+    <flow id="bus_504:1" type="bus" route="bus_504:1" begin="1016.0" end="5516.0" period="1200" line="504:1" >
+        <param key="name" value="504: Boavista ⇒ Norteshopping"/>
+        <param key="completeness" value="0.09"/>
+    </flow>
+    <flow id="bus_508:0" type="bus" route="bus_508:0" begin="1070.0" end="5570.0" period="1200" line="508:0" >
+        <param key="name" value="508: Boavista ⇒ Cabo do Mundo (via MARShopping)"/>
+        <param key="completeness" value="0.02"/>
+    </flow>
+    <flow id="bus_508:1" type="bus" route="bus_508:1" begin="1148.0" end="5648.0" period="1200" line="508:1" >
+        <param key="name" value="508: Cabo do Mundo ⇒ Boavista (via MARShopping)"/>
+        <param key="completeness" value="0.02"/>
+    </flow>
+    <flow id="bus_903:1" type="bus" route="bus_903:1" begin="1167.0" end="5667.0" period="1200" line="903:1" >
+        <param key="name" value="903: Laborim ⇒ Boavista"/>
+        <param key="completeness" value="0.03"/>
+    </flow>
+    <flow id="bus_501:1" type="bus" route="bus_501:1" begin="35.0" end="4535.0" period="1200" line="501:1" >
+        <param key="name" value="501: Aliados ⇒ Matosinhos (Praia)"/>
+        <param key="completeness" value="0.03"/>
+    </flow>
+    <flow id="bus_208:0" type="bus" route="bus_208:0" begin="104.0" end="4604.0" period="1200" line="208:0" >
+        <param key="name" value="208: Aldoar ⇒ Aliados"/>
+        <param key="completeness" value="0.03"/>
+    </flow>
+    <flow id="bus_208:1" type="bus" route="bus_208:1" begin="111.0" end="4611.0" period="1200" line="208:1" >
+        <param key="name" value="208: Aliados ⇒ Aldoar"/>
+        <param key="completeness" value="0.04"/>
+    </flow>
+    <flow id="bus_601:1" type="bus" route="bus_601:1" begin="116.0" end="4616.0" period="1200" line="601:1" >
+        <param key="name" value="601: Cordoaria ⇒ Aeroporto (via MARShopping)"/>
+        <param key="completeness" value="0.05"/>
+    </flow>
+    <flow id="bus_502:0" type="bus" route="bus_502:0" begin="186.0" end="4686.0" period="1200" line="502:0" >
+        <param key="name" value="502: Matosinhos (Mercado) ⇒ Bolhão"/>
+        <param key="completeness" value="0.13"/>
+    </flow>
+    <flow id="bus_502:1" type="bus" route="bus_502:1" begin="238.0" end="4738.0" period="1200" line="502:1" >
+        <param key="name" value="502: Bolhão ⇒ Matosinhos (Mercado)"/>
+        <param key="completeness" value="0.13"/>
+    </flow>
+    <flow id="bus_201:0" type="bus" route="bus_201:0" begin="262.0" end="4762.0" period="1200" line="201:0" >
+        <param key="name" value="201: Aliados ⇒ Viso"/>
+        <param key="completeness" value="0.12"/>
+    </flow>
+</routes>
