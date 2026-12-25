@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Toy demand, level "normal": arterial 500 veh/h per direction, each cross street 200 veh/h per direction.
+     Development values only, not calibrated. Bus timetable is the same for all levels. -->
+<routes>
+    <vType id="car" vClass="passenger" length="4.5" accel="2.6" decel="4.5" sigma="0.5" maxSpeed="13.89"/>
+    <vType id="bus" vClass="bus" length="12.0" accel="1.2" decel="4.0" sigma="0.2" maxSpeed="13.89" color="0,0.4,1"/>
+    <vType id="metrobus" vClass="bus" length="18.0" accel="1.0" decel="4.0" sigma="0.1" maxSpeed="13.89" color="1,0,0"/>
+
+    <route id="route_L1" edges="W_J1 J1_J2 J2_J3 J3_E">
+        <stop busStop="stop_EB_1" duration="20"/>
+        <stop busStop="stop_EB_2" duration="20"/>
+    </route>
+    <route id="route_M1" edges="E_J3 J3_J2 J2_J1 J1_W">
+        <stop busStop="stop_WB_1" duration="20"/>
+        <stop busStop="stop_WB_2" duration="20"/>
+    </route>
+
+    <flow id="bus_L1"   type="bus"      route="route_L1" line="L1" begin="30" end="1800" period="300" departLane="0"/>
+    <flow id="bus_M1"   type="metrobus" route="route_M1" line="M1" begin="60" end="1800" period="400" departLane="0"/>
+    <flow id="car_main_EB" type="car" from="W_J1"  to="J3_E"  begin="0" end="1800" vehsPerHour="500" departLane="best"/>
+    <flow id="car_main_WB" type="car" from="E_J3"  to="J1_W"  begin="0" end="1800" vehsPerHour="500" departLane="best"/>
+    <flow id="car_cross1_SB" type="car" from="N1_J1" to="J1_S1" begin="0" end="1800" vehsPerHour="200"/>
+    <flow id="car_cross1_NB" type="car" from="S1_J1" to="J1_N1" begin="0" end="1800" vehsPerHour="200"/>
+    <flow id="car_cross2_SB" type="car" from="N2_J2" to="J2_S2" begin="0" end="1800" vehsPerHour="200"/>
+    <flow id="car_cross2_NB" type="car" from="S2_J2" to="J2_N2" begin="0" end="1800" vehsPerHour="200"/>
+    <flow id="car_cross3_SB" type="car" from="N3_J3" to="J3_S3" begin="0" end="1800" vehsPerHour="200"/>
+    <flow id="car_cross3_NB" type="car" from="S3_J3" to="J3_N3" begin="0" end="1800" vehsPerHour="200"/>
+</routes>

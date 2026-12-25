@@ -50,3 +50,6 @@ results/processed/*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Generated demand (route files built from teammates' inputs; regenerate, do not commit)
+data/demand/

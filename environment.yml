@@ -1,0 +1,22 @@
+# Conda environment for the Multimodal Urban Transport Corridor project.
+# Create:  conda env create -f environment.yml
+# Update:  conda env update -f environment.yml --prune
+# Versions are pinned to what the team runs, so that SUMO behaviour and results are identical on every machine.
+# eclipse-sumo ships the sumo and netconvert binaries; traci and sumolib must have the same version.
+name: ms-corridor
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - mesa==3.3.1
+      - networkx==3.6.1
+      - numpy==2.4.6
+      - pandas==2.3.3
+      - matplotlib==3.11.2
+      - PyYAML==6.0.3
+      - pytest==9.2.0
+      - eclipse-sumo==1.28.0
+      - traci==1.28.0
+      - sumolib==1.28.0

@@ -1,0 +1,11 @@
+# Reference timetable for the toy corridor, demand level 'normal'. DEVELOPMENT VALUES ONLY, never report them.
+# Method: median over buses of (time at checkpoint - scheduled departure) in one reference run:
+#   python -m src.simulation.run --network toy --policy fixed --demand normal --seed 1
+#   (2026-11-23; 6 trips of L1, 4 trips of M1). Format: src/model/timetable.py.
+line_id,checkpoint,planned_offset_s
+L1,stop_EB_1,49.75
+L1,stop_EB_2,138
+L1,END,231
+M1,stop_WB_1,39.5
+M1,stop_WB_2,124
+M1,END,218

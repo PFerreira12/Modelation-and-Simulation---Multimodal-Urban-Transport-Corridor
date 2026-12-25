@@ -1,0 +1,221 @@
+"""Command-line entry point: one simulation run = one policy x one demand level x one seed.
+
+Example::
+
+    python -m src.simulation.run --policy fixed --demand normal --seed 1
+
+Outputs go to ``<out>/<policy>_<demand>_<seed>/`` (column reference: docs/output_schema.md).
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import logging
+import time
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.integration.detectors import write_detector_file
+from src.integration.sumocfg import sumocfg_files
+from src.integration.traci_adapter import TraciAdapter
+from src.model.config import (
+    DEFAULT_SCENARIO_FILE,
+    NetworkConfig,
+    ScenarioConfig,
+    load_network_config,
+    load_scenario_config,
+)
+from src.model.corridor_model import CorridorModel
+from src.model.policies import POLICY_NAMES, build_policy
+from src.model.types import ApproachRole, BusTripRecord, PolicyLogRecord, StopVisitRecord
+from src.simulation.outputs import (
+    BUS_STOPS_FILE,
+    BUS_TRIPS_FILE,
+    POLICY_LOG_FILE,
+    git_state,
+    package_versions,
+    write_records,
+    write_run_meta,
+)
+from src.simulation.sumo_command import (
+    DETECTORS_ADDITIONAL_FILE,
+    DETECTORS_OUTPUT_FILE,
+    build_sumo_command,
+)
+
+logger = logging.getLogger(__name__)
+
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
+
+def run_once(
+    *,
+    policy_name: str,
+    demand: str,
+    seed: int,
+    network: NetworkConfig,
+    scenario: ScenarioConfig,
+    out_root: Path,
+    end_s: float | None = None,
+) -> Path:
+    """Run one simulation through the Mesa layer and write all outputs.
+
+    Args:
+        policy_name: One of ``POLICY_NAMES``.
+        demand: Demand level name.
+        seed: Run seed (SUMO and Mesa).
+        network: Network ID contract.
+        scenario: Shared scenario settings.
+        out_root: Root folder; the run writes into ``out_root/<policy>_<demand>_<seed>/``.
+        end_s: Horizon override (s); defaults to ``network.end_s``.
+
+    Returns:
+        The run folder.
+
+    Raises:
+        ValueError: If the demand level is not declared in the scenario configuration.
+    """
+    if demand not in scenario.demand_levels:
+        raise ValueError(f"Unknown demand {demand!r}; expected one of {scenario.demand_levels}.")
+    horizon_s = network.end_s if end_s is None else end_s
+    out_dir = out_root / f"{policy_name}_{demand}_{seed}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    detector_ids, extra_files = prepare_detectors(network, scenario, out_dir)
+    command = build_sumo_command(
+        network,
+        demand=demand,
+        seed=seed,
+        out_dir=out_dir,
+        sumo_binary=scenario.sumo_binary,
+        end_s=horizon_s,
+        extra_additional_files=extra_files,
+    )
+    policy = build_policy(policy_name, scenario)
+    timetable = network.buses.timetable(demand)  # fails before SUMO starts if the file is missing
+    if policy_name == "conditional":
+        _warn_about_lights_s2_cannot_serve(network)
+    started = time.perf_counter()
+    with TraciAdapter(
+        command,
+        bus_vtypes=network.buses.vtypes.keys(),
+        detector_ids=detector_ids,
+        controlled_tls=network.controlled_tls,
+    ) as adapter:
+        sumo_version = adapter.sumo_version()
+        model = CorridorModel(
+            adapter,
+            policy,
+            buses=network.buses,
+            step_length_s=network.step_length_s,
+            end_s=horizon_s,
+            seed=seed,
+            safety=scenario.safety,
+            timetable=timetable,
+            approaches=network.approaches,
+            programs=adapter.signal_programs(),
+        )
+        model.run()
+    write_records(out_dir / BUS_STOPS_FILE, StopVisitRecord, model.stop_visits)
+    write_records(out_dir / BUS_TRIPS_FILE, BusTripRecord, model.bus_trips)
+    write_records(out_dir / POLICY_LOG_FILE, PolicyLogRecord, model.policy_log)
+    write_run_meta(
+        out_dir,
+        {
+            "policy": policy_name,
+            "demand": demand,
+            "seed": seed,
+            "network": network.name,
+            "route_file": str(network.route_file(demand, seed)),
+            "step_length_s": network.step_length_s,
+            "end_s": horizon_s,
+            "controlled_tls": list(network.controlled_tls),
+            "detection": dataclasses.asdict(scenario.detection),
+            "safety": dataclasses.asdict(scenario.safety),
+            "conditional": dataclasses.asdict(scenario.conditional),
+            "activations": {tls: c.activations for tls, c in model.controllers.items()},
+            "final_drift_s": {tls: round(c.drift_s, 3) for tls, c in model.controllers.items()},
+            "sumo_command": command,
+            "sumo_version": sumo_version,
+            "versions": package_versions(),
+            "git": git_state(),
+            "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "wall_time_s": round(time.perf_counter() - started, 3),
+            "buses_unfinished": model.buses_in_network,
+        },
+    )
+    logger.info("Outputs written to %s", out_dir)
+    return out_dir
+
+
+def _warn_about_lights_s2_cannot_serve(network: NetworkConfig) -> None:
+    """Log controlled lights without monitored cross streets: S2 never grants priority there."""
+    with_cross = {a.tls_id for a in network.approaches if a.role is ApproachRole.CROSS}
+    missing = [tls_id for tls_id in network.controlled_tls if tls_id not in with_cross]
+    if missing:
+        logger.warning("S2 cannot grant priority at %s: no cross street monitored", missing)
+    if network.buses.timetable_pattern is None:
+        logger.warning("S2 cannot grant priority: no reference timetable, bus delay is unknown")
+
+
+def prepare_detectors(
+    network: NetworkConfig, scenario: ScenarioConfig, out_dir: Path
+) -> tuple[list[str], list[Path]]:
+    """Write the queue detector file for the network's approaches into the run folder.
+
+    Returns:
+        Detector IDs and the additional files to load (both empty without approaches).
+    """
+    if not network.approaches:
+        return [], []
+    (net_file,) = sumocfg_files(network.sumocfg, "net-file")
+    detector_file = out_dir / DETECTORS_ADDITIONAL_FILE
+    detector_ids = write_detector_file(
+        detector_file,
+        network.approaches,
+        net_file=net_file,
+        queue=scenario.queue,
+        output_file=out_dir.resolve() / DETECTORS_OUTPUT_FILE,
+    )
+    return detector_ids, [detector_file.resolve()]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Parse the command line and run one simulation.
+
+    Args:
+        argv: Arguments without the program name; ``None`` reads ``sys.argv``.
+
+    Returns:
+        Process exit code (0 on success).
+    """
+    parser = argparse.ArgumentParser(description="Run one corridor simulation (SUMO + Mesa).")
+    parser.add_argument("--policy", required=True, choices=POLICY_NAMES)
+    parser.add_argument("--demand", required=True, help="demand level, e.g. normal, peak")
+    parser.add_argument("--seed", required=True, type=int)
+    parser.add_argument("--network", help="network config name (default: from scenarios.yaml)")
+    parser.add_argument("--config", type=Path, default=DEFAULT_SCENARIO_FILE)
+    parser.add_argument("--out", type=Path, help="results root (default: from scenarios.yaml)")
+    parser.add_argument("--end", type=float, help="override the simulation horizon (s)")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format=_LOG_FORMAT)
+    logging.getLogger("MESA").setLevel(logging.WARNING)  # Mesa logs every step at INFO
+
+    scenario = load_scenario_config(args.config)
+    network = load_network_config(args.network or scenario.default_network, scenario.networks_dir)
+    run_once(
+        policy_name=args.policy,
+        demand=args.demand,
+        seed=args.seed,
+        network=network,
+        scenario=scenario,
+        out_root=args.out or scenario.results_dir,
+        end_s=args.end,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

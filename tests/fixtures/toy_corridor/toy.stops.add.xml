@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Two stops per direction, on the right lane (index 0), mid-block. -->
+<additional>
+    <busStop id="stop_EB_1" lane="J1_J2_0" startPos="80.0" endPos="110.0"/>
+    <busStop id="stop_EB_2" lane="J2_J3_0" startPos="80.0" endPos="110.0"/>
+    <busStop id="stop_WB_1" lane="J3_J2_0" startPos="80.0" endPos="110.0"/>
+    <busStop id="stop_WB_2" lane="J2_J1_0" startPos="80.0" endPos="110.0"/>
+</additional>

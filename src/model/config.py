@@ -1,0 +1,417 @@
+"""Load and validate the YAML configuration of the Mesa layer.
+
+Two kinds of files are read:
+
+- ``config/scenarios.yaml``: settings shared by every run (SUMO binary, folders, demand levels).
+- ``config/networks/<name>.yaml``: the ID contract of one SUMO network (files, step length,
+  horizon). Switching from the toy corridor to the real network means choosing another file.
+
+All relative paths in the YAML files are resolved against the repository root.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from src.model.timetable import ReferenceTimetable
+from src.model.types import ApproachRole, LineType
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SCENARIO_FILE = REPO_ROOT / "config" / "scenarios.yaml"
+
+
+class ConfigError(ValueError):
+    """Raised when a configuration file is missing a key or holds an invalid value."""
+
+
+@dataclass(frozen=True)
+class ScenarioConfig:
+    """Settings shared by every run.
+
+    Attributes:
+        sumo_binary: Name or path of the headless SUMO executable.
+        default_network: Network used when the CLI gets no ``--network``.
+        networks_dir: Folder holding the ``<name>.yaml`` network files.
+        results_dir: Root folder for run outputs.
+        demand_levels: Allowed demand level names, for example ``("normal", "peak")``.
+        queue: Queue definition (detector thresholds).
+        detection: When a bus requests priority.
+        safety: Safety envelope of the traffic-light controllers.
+        conditional: Conditions of the S2 policy.
+    """
+
+    sumo_binary: str
+    default_network: str
+    networks_dir: Path
+    results_dir: Path
+    demand_levels: tuple[str, ...]
+    queue: QueueSettings
+    detection: DetectionParams
+    safety: SafetyParams
+    conditional: ConditionalParams
+
+
+@dataclass(frozen=True)
+class ConditionalParams:
+    """Conditions under which S2 keeps a bus priority request (proposal, section 5).
+
+    Attributes:
+        delay_threshold_s: The bus's schedule delay must exceed this (s).
+        queue_threshold_veh: The longest cross-street queue at the light must be below this (veh).
+        load_threshold_pax: Optional extra condition: on-board load above this (pax); ``None``
+            switches it off.
+    """
+
+    delay_threshold_s: float
+    queue_threshold_veh: float
+    load_threshold_pax: float | None
+
+
+@dataclass(frozen=True)
+class DetectionParams:
+    """When and how much priority a bus requests (used by S1 and S2).
+
+    Attributes:
+        detection_eta_s: A bus requests priority when its ETA to the stop line is below this (s).
+        v_min_mps: Speed floor in the ETA formula, so a stopped bus has a finite ETA (m/s).
+        clearance_margin_s: Green kept after the ETA so the bus clears the stop line (s).
+    """
+
+    detection_eta_s: float
+    v_min_mps: float
+    clearance_margin_s: float
+
+
+@dataclass(frozen=True)
+class SafetyParams:
+    """Safety envelope enforced by every traffic-light controller.
+
+    Attributes:
+        min_green_s: Early green never shortens a green phase below this (s).
+        max_extension_s: Longest single green extension (s).
+        max_cross_red_s: An extension may not keep another green phase waiting longer (s).
+        lockout_s: Minimum time between two priority activations at one light (s).
+        cycle_recovery: Whether controllers bring a light back to its original schedule after
+            a priority (see ``TlsController``).
+    """
+
+    min_green_s: float
+    max_extension_s: float
+    max_cross_red_s: float
+    lockout_s: float
+    cycle_recovery: bool
+
+
+@dataclass(frozen=True)
+class QueueSettings:
+    """The single queue definition used by policies and KPIs (SUMO lane-area detectors).
+
+    A vehicle is halting when slower than ``halting_speed_mps`` for at least ``halting_time_s``;
+    it belongs to the queue (jam) if the gap to the next halting vehicle is at most
+    ``jam_gap_m``. Queue length = number of vehicles in the jam on the detector.
+
+    Attributes:
+        detector_period_s: Aggregation interval of the detector output file (s).
+        halting_speed_mps: E2 ``speedThreshold`` (m/s).
+        halting_time_s: E2 ``timeThreshold`` (s).
+        jam_gap_m: E2 ``jamThreshold`` (m).
+    """
+
+    detector_period_s: float
+    halting_speed_mps: float
+    halting_time_s: float
+    jam_gap_m: float
+
+
+@dataclass(frozen=True)
+class ApproachConfig:
+    """One monitored approach to a traffic light.
+
+    Attributes:
+        approach_id: Unique name, for example ``"J1_EB"``.
+        tls_id: SUMO traffic light the approach leads to.
+        role: Main corridor or cross street.
+        lanes: SUMO lane IDs ending at the stop line; one detector per lane.
+        detector_length_m: Detector length measured back from the stop line (m).
+    """
+
+    approach_id: str
+    tls_id: str
+    role: ApproachRole
+    lanes: tuple[str, ...]
+    detector_length_m: float
+
+    def detector_ids(self) -> tuple[str, ...]:
+        """Return the lane-area detector IDs of this approach, one per lane (``e2_<lane>``)."""
+        return tuple(f"e2_{lane}" for lane in self.lanes)
+
+
+@dataclass(frozen=True)
+class BusSettings:
+    """How buses are recognised in one network and what the Mesa layer assumes about them.
+
+    Attributes:
+        vtypes: SUMO vehicle type ID -> line type. Vehicles of other types are not bus agents.
+        load_pax: On-board load per line type (pax), ``None`` if unknown. Constant for now;
+            the StopAgent will replace it (decision D6).
+        timetable_pattern: Reference timetable CSV path with a ``{demand}`` placeholder (one
+            file per demand level), ``None`` if not available yet (decision D2).
+    """
+
+    vtypes: dict[str, LineType]
+    load_pax: dict[LineType, int | None]
+    timetable_pattern: str | None
+
+    def timetable(self, demand: str) -> ReferenceTimetable:
+        """Return the reference timetable of one demand level, empty if none is configured.
+
+        Args:
+            demand: Demand level name.
+
+        Returns:
+            The timetable.
+
+        Raises:
+            FileNotFoundError: If a pattern is configured but the file for this level is missing.
+        """
+        if self.timetable_pattern is None:
+            return ReferenceTimetable()
+        path = _resolve(self.timetable_pattern.format(demand=demand))
+        if not path.is_file():
+            raise FileNotFoundError(f"Reference timetable not found for demand={demand!r}: {path}")
+        return ReferenceTimetable.from_csv(path)
+
+
+@dataclass(frozen=True)
+class NetworkConfig:
+    """ID contract of one SUMO network.
+
+    Attributes:
+        name: Short network name, for example ``"toy"``.
+        sumocfg: SUMO configuration file.
+        route_file_pattern: Route file path with optional ``{demand}`` and ``{seed}`` placeholders.
+        step_length_s: SUMO step length in seconds; one Mesa step lasts the same time.
+        end_s: Simulation horizon in seconds.
+        buses: Bus recognition and assumptions.
+        approaches: Monitored approaches (queue detectors); empty if none are defined yet.
+        controlled_tls: Traffic lights the Mesa controllers may act on; others run untouched.
+    """
+
+    name: str
+    sumocfg: Path
+    route_file_pattern: str
+    step_length_s: float
+    end_s: float
+    buses: BusSettings
+    approaches: tuple[ApproachConfig, ...] = ()
+    controlled_tls: tuple[str, ...] = ()
+
+    def route_file(self, demand: str, seed: int) -> Path:
+        """Return the route file for one demand level and seed.
+
+        Args:
+            demand: Demand level name.
+            seed: Run seed.
+
+        Returns:
+            Absolute path of the route file.
+        """
+        return _resolve(self.route_file_pattern.format(demand=demand, seed=seed))
+
+
+def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
+    """Read ``scenarios.yaml``.
+
+    Args:
+        path: Location of the scenario file.
+
+    Returns:
+        The validated scenario configuration.
+
+    Raises:
+        ConfigError: If a key is missing or a value is invalid.
+    """
+    data = _read_yaml(path)
+    simulation = _require(data, "simulation", path)
+    levels = _require(data, "demand_levels", path)
+    if not isinstance(levels, list) or not levels:
+        raise ConfigError(f"{path}: 'demand_levels' must be a non-empty list.")
+    queue = _require(data, "queue", path)
+    detection = _require(data, "detection", path)
+    safety = _require(data, "safety", path)
+    conditional = _require(data, "conditional", path)
+    return ScenarioConfig(
+        sumo_binary=str(_require(simulation, "sumo_binary", path)),
+        default_network=str(_require(simulation, "default_network", path)),
+        networks_dir=_resolve(_require(simulation, "networks_dir", path)),
+        results_dir=_resolve(_require(simulation, "results_dir", path)),
+        demand_levels=tuple(str(level) for level in levels),
+        queue=QueueSettings(
+            detector_period_s=_positive_float(queue, "detector_period_s", path),
+            halting_speed_mps=_positive_float(queue, "halting_speed_mps", path),
+            halting_time_s=_positive_float(queue, "halting_time_s", path),
+            jam_gap_m=_positive_float(queue, "jam_gap_m", path),
+        ),
+        detection=DetectionParams(
+            detection_eta_s=_non_negative_float(detection, "detection_eta_s", path),
+            v_min_mps=_positive_float(detection, "v_min_mps", path),
+            clearance_margin_s=_non_negative_float(detection, "clearance_margin_s", path),
+        ),
+        safety=SafetyParams(
+            min_green_s=_non_negative_float(safety, "min_green_s", path),
+            max_extension_s=_non_negative_float(safety, "max_extension_s", path),
+            max_cross_red_s=_positive_float(safety, "max_cross_red_s", path),
+            lockout_s=_non_negative_float(safety, "lockout_s", path),
+            cycle_recovery=_boolean(safety, "cycle_recovery", path),
+        ),
+        conditional=ConditionalParams(
+            delay_threshold_s=_number(conditional, "delay_threshold_s", path),
+            queue_threshold_veh=_non_negative_float(conditional, "queue_threshold_veh", path),
+            load_threshold_pax=(
+                None
+                if conditional.get("load_threshold_pax") is None
+                else _non_negative_float(conditional, "load_threshold_pax", path)
+            ),
+        ),
+    )
+
+
+def load_network_config(name: str, networks_dir: Path) -> NetworkConfig:
+    """Read ``<networks_dir>/<name>.yaml``.
+
+    Args:
+        name: Network name (file name without ``.yaml``).
+        networks_dir: Folder holding the network files.
+
+    Returns:
+        The validated network configuration.
+
+    Raises:
+        ConfigError: If the file, a key or a referenced SUMO file is missing, or a value is invalid.
+    """
+    path = networks_dir / f"{name}.yaml"
+    data = _read_yaml(path)
+    network = NetworkConfig(
+        name=str(_require(data, "name", path)),
+        sumocfg=_resolve(_require(data, "sumocfg", path)),
+        route_file_pattern=str(_require(data, "route_file", path)),
+        step_length_s=_positive_float(data, "step_length_s", path),
+        end_s=_positive_float(data, "end_s", path),
+        buses=_bus_settings(_require(data, "buses", path), path),
+        approaches=_approaches(data, path),
+        controlled_tls=tuple(str(tls_id) for tls_id in data.get("controlled_tls") or []),
+    )
+    if len(set(network.controlled_tls)) != len(network.controlled_tls):
+        raise ConfigError(f"{path}: controlled_tls contains duplicates.")
+    if not network.sumocfg.is_file():
+        raise ConfigError(f"{path}: sumocfg not found: {network.sumocfg}")
+    return network
+
+
+def _bus_settings(data: dict[str, Any], path: Path) -> BusSettings:
+    raw_vtypes = _require(data, "vtypes", path)
+    raw_loads = _require(data, "load_pax", path)
+    try:
+        vtypes = {str(vtype): LineType(kind) for vtype, kind in raw_vtypes.items()}
+        load_pax = {LineType(kind): load for kind, load in raw_loads.items()}
+    except ValueError as exc:
+        valid = [kind.value for kind in LineType]
+        raise ConfigError(f"{path}: unknown line type in 'buses' ({exc}); use {valid}.") from exc
+    for kind, load in load_pax.items():
+        if load is not None and (isinstance(load, bool) or not isinstance(load, int) or load < 0):
+            raise ConfigError(f"{path}: buses.load_pax.{kind.value} must be null or an int >= 0.")
+    missing = sorted(kind.value for kind in set(vtypes.values()) - set(load_pax))
+    if missing:
+        raise ConfigError(f"{path}: buses.load_pax has no entry for {missing}.")
+    timetable = data.get("timetable")
+    return BusSettings(
+        vtypes=vtypes,
+        load_pax=load_pax,
+        timetable_pattern=None if timetable is None else str(timetable),
+    )
+
+
+def _approaches(data: dict[str, Any], path: Path) -> tuple[ApproachConfig, ...]:
+    entries = data.get("approaches") or []
+    if not entries:
+        return ()
+    default_length = _positive_float(data, "detector_length_m", path)
+    approaches = []
+    for entry in entries:
+        try:
+            role = ApproachRole(_require(entry, "role", path))
+        except ValueError as exc:
+            raise ConfigError(f"{path}: approach role must be 'main' or 'cross' ({exc}).") from exc
+        lanes = tuple(str(lane) for lane in _require(entry, "lanes", path))
+        if not lanes:
+            raise ConfigError(f"{path}: approach {entry.get('id')!r} has no lanes.")
+        approaches.append(
+            ApproachConfig(
+                approach_id=str(_require(entry, "id", path)),
+                tls_id=str(_require(entry, "tls", path)),
+                role=role,
+                lanes=lanes,
+                detector_length_m=(
+                    _positive_float(entry, "detector_length_m", path)
+                    if "detector_length_m" in entry
+                    else default_length
+                ),
+            )
+        )
+    ids = [approach.approach_id for approach in approaches]
+    lanes = [lane for approach in approaches for lane in approach.lanes]
+    if len(set(ids)) != len(ids) or len(set(lanes)) != len(lanes):
+        raise ConfigError(f"{path}: approach IDs and lanes must be unique.")
+    return tuple(approaches)
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ConfigError(f"Configuration file not found: {path}")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: expected a mapping at the top level.")
+    return data
+
+
+def _require(data: dict[str, Any], key: str, path: Path) -> Any:
+    if key not in data or data[key] is None:
+        raise ConfigError(f"{path}: missing required key '{key}'.")
+    return data[key]
+
+
+def _positive_float(data: dict[str, Any], key: str, path: Path) -> float:
+    value = _number(data, key, path)
+    if value <= 0:
+        raise ConfigError(f"{path}: '{key}' must be a positive number, got {value!r}.")
+    return value
+
+
+def _non_negative_float(data: dict[str, Any], key: str, path: Path) -> float:
+    value = _number(data, key, path)
+    if value < 0:
+        raise ConfigError(f"{path}: '{key}' must be zero or positive, got {value!r}.")
+    return value
+
+
+def _boolean(data: dict[str, Any], key: str, path: Path) -> bool:
+    value = _require(data, key, path)
+    if not isinstance(value, bool):
+        raise ConfigError(f"{path}: '{key}' must be true or false, got {value!r}.")
+    return value
+
+
+def _number(data: dict[str, Any], key: str, path: Path) -> float:
+    value = _require(data, key, path)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"{path}: '{key}' must be a number, got {value!r}.")
+    return float(value)
+
+
+def _resolve(relative_or_absolute: str | Path) -> Path:
+    path = Path(relative_or_absolute)
+    return path if path.is_absolute() else REPO_ROOT / path
