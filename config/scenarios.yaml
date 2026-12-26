@@ -88,8 +88,8 @@ conditional:
   # If another bus needs the opposite green within the detection time, the higher score goes first and
   # equal scores go to the first to arrive. If the bus that wins does not meet the conditions, nobody
   # gets priority. Rules (one small function each in src/model/policies/competition.py):
-  #   delay_x_load   delay x passengers
   #   delay_only     delay
+  #   delay_x_load   delay x passengers (depends on the assumed loads)
   #   first_come     the first to arrive
   #   off            ignore the other bus
-  competition: delay_x_load
+  competition: delay_only
