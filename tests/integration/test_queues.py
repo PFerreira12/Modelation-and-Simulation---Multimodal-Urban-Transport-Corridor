@@ -7,68 +7,50 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
+import pytest
+
 from src.integration.traci_adapter import TraciAdapter
 from src.model.config import ScenarioConfig, load_network_config
-from src.model.corridor_model import CorridorModel
-from src.model.types import ApproachRole, PriorityRequest, Snapshot
 from src.simulation.run import prepare_detectors
 from src.simulation.sumo_command import DETECTORS_OUTPUT_FILE, build_sumo_command
 
-
-class RecordingPolicy:
-    """Fixed behaviour (no requests) that keeps every snapshot it sees."""
-
-    def __init__(self) -> None:
-        self.snapshots: list[Snapshot] = []
-
-    def decide(self, snapshot: Snapshot) -> list[PriorityRequest]:
-        self.snapshots.append(snapshot)
-        return []
+END_S = 600.0
 
 
-def test_live_cross_street_queues_match_detector_output(
-    scenario: ScenarioConfig, tmp_path: Path
+@pytest.mark.parametrize("network_name", ["toy", "boavista"])
+def test_live_queues_match_detector_output(
+    scenario: ScenarioConfig, tmp_path: Path, network_name: str
 ) -> None:
-    network = load_network_config("toy", scenario.networks_dir)
-    detector_ids, extra_files = prepare_detectors(network, scenario, tmp_path)
+    """Per detector and interval, the live readings add up to SUMO's jamLengthInVehiclesSum."""
+    network = load_network_config(network_name, scenario.networks_dir)
+    detectors = [d for g in network.groups for a in g.approaches for d in a.detectors]
     command = build_sumo_command(
         network,
         demand="peak",
         seed=4,
         out_dir=tmp_path,
         sumo_binary=scenario.sumo_binary,
-        end_s=900.0,
-        extra_additional_files=extra_files,
+        end_s=END_S,
+        extra_additional_files=prepare_detectors(detectors, scenario, tmp_path),
     )
-    policy = RecordingPolicy()
-    with TraciAdapter(command, bus_vtypes=("bus",), detector_ids=detector_ids) as adapter:
-        CorridorModel(
-            adapter,
-            policy,
-            buses=network.buses,
-            step_length_s=network.step_length_s,
-            end_s=900.0,
-            seed=4,
-            safety=scenario.safety,
-            approaches=network.approaches,
-        ).run()
-
-    # Cross approaches have one lane, so approach queue == detector reading.
-    lane_of = {a.approach_id: a.detector_ids()[0] for a in network.approaches if len(a.lanes) == 1}
     period = scenario.queue.detector_period_s
-    live_max: dict[tuple[str, int], int] = defaultdict(int)
-    for snapshot in policy.snapshots[1:]:  # the snapshot at t=0 precedes the first step
-        interval = math.floor((snapshot.time_s - network.step_length_s) / period)
-        for approach in snapshot.approaches:
-            if approach.role is ApproachRole.CROSS:
-                key = (lane_of[approach.approach_id], interval)
-                live_max[key] = max(live_max[key], approach.queue_veh)
+    live: dict[tuple[str, int], int] = defaultdict(int)
+    detector_ids = [detector.detector_id for detector in detectors]
+    with TraciAdapter(command, bus_vtypes=("bus",), detector_ids=detector_ids) as adapter:
+        time_s = 0.0
+        while time_s < END_S:
+            interval = math.floor(time_s / period)  # the step that starts now
+            time_s += network.step_length_s
+            adapter.advance(time_s)
+            for detector_id, queue_veh in adapter.observe().jam_veh.items():
+                live[detector_id, interval] += queue_veh
 
-    compared = 0
-    for row in ET.parse(tmp_path / DETECTORS_OUTPUT_FILE).getroot().iter("interval"):
-        key = (row.get("id"), int(float(row.get("begin")) // period))
-        if key in live_max:
-            assert live_max[key] == int(row.get("maxJamLengthInVehicles")), key
-            compared += 1
-    assert compared == 6 * int(900 // period)  # 6 cross approaches x 15 intervals
-    assert max(live_max.values()) > 0  # queues actually formed
+    from_file = {
+        (row.get("id"), int(float(row.get("begin")) // period)): float(
+            row.get("jamLengthInVehiclesSum")
+        )
+        for row in ET.parse(tmp_path / DETECTORS_OUTPUT_FILE).getroot().iter("interval")
+    }
+    assert len(from_file) == len(detectors) * int(END_S // period)
+    assert live == from_file
+    assert max(live.values()) > 0  # queues actually formed

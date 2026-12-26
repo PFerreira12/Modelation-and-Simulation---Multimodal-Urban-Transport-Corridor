@@ -7,6 +7,8 @@ import dataclasses
 import math
 from pathlib import Path
 
+import pytest
+
 from src.model.config import ScenarioConfig, load_network_config
 from src.simulation.outputs import POLICY_LOG_FILE
 from src.simulation.run import run_once
@@ -57,3 +59,19 @@ def test_conditional_serves_only_late_buses_and_fewer_than_bus_priority(
     assert s2, "S2 never activated: the toy may be too uncongested for this check"
     assert len(s2) < len(s1)
     assert all(float(row["schedule_delay_s"]) > threshold_s for row in s2)
+
+
+def test_s2_on_the_real_network_reports_its_limits(
+    scenario: ScenarioConfig, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    run_once(
+        policy_name="conditional",
+        demand="normal",
+        seed=1,
+        network=load_network_config("boavista", scenario.networks_dir),
+        scenario=scenario,
+        out_root=tmp_path,
+        end_s=5.0,
+    )
+    assert "G10_main_2 (7), G17_main_2 (5), G21_main_1 (5), G21_side_1 (7)" in caplog.text
+    assert "not monitored" not in caplog.text
