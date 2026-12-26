@@ -27,6 +27,9 @@ from src.simulation.build_demand import fingerprint
 
 CONFIG_FILE = "config_resolved.yaml"
 DEFAULT_LABEL = "default"
+# Settings that only say how SUMO is started. They do not change results, so they are not part of
+# a setup and need no label of their own.
+STARTUP_SETTINGS = ("simulation.backend", "simulation.sumo_binary")
 
 
 def resolved_config(
@@ -87,7 +90,8 @@ def write_config(run_dir: Path, config: dict[str, Any]) -> None:
 def check_label(label_dir: Path, config: dict[str, Any]) -> None:
     """Stop if a label already holds runs of another setup.
 
-    How SUMO is started (``simulation``) does not matter. The demand files are compared between
+    The ``simulation`` section is not compared: it says how SUMO is started and where files are,
+    and the network files themselves are compared by content. The demand files are compared between
     runs of the same demand level and seed.
 
     Args:

@@ -323,8 +323,11 @@ def load_scenario_config(
     backend = str(_require(simulation, "backend", path))
     if backend not in BACKENDS:
         raise ConfigError(f"{path}: 'backend' must be one of {BACKENDS}, got {backend!r}.")
+    sumo_binary = str(_require(simulation, "sumo_binary", path))
+    if backend == "libsumo" and Path(sumo_binary).stem == "sumo-gui":
+        raise ConfigError(f"{path}: sumo-gui needs 'backend: traci'; libsumo opens no window.")
     return ScenarioConfig(
-        sumo_binary=str(_require(simulation, "sumo_binary", path)),
+        sumo_binary=sumo_binary,
         backend=backend,
         default_network=str(_require(simulation, "default_network", path)),
         networks_dir=_resolve(_require(simulation, "networks_dir", path)),

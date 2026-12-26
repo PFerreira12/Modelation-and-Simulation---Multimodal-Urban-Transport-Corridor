@@ -1,6 +1,6 @@
 """S1: unconditional bus priority, requested whenever a bus approaches a signal group.
 
-Request rule for each bus (formula and its status in claude/METHODS_AND_SOURCES.md, section 1):
+Request rule for each bus (docs/ODD.md, section 7.2):
 
 - ``ETA = distance / max(speed, v_min)``; the bus asks only while ``ETA < detection_eta_s`` and it
   has no stop left before the light (it would dwell first and waste the green given to it).

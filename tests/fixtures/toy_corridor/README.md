@@ -12,7 +12,7 @@ Its values are for development only: they are not calibrated and must never appe
 
 ## Demand (`toy_<level>.rou.xml`)
 
-The project uses two demand levels, Normal and Peak (no Low; see `config/scenarios.yaml`).
+This network has two demand levels, `normal` and `peak`. The real network also has `low`.
 
 | Level | Arterial, per direction | Each cross street, per direction |
 |---|---|---|

@@ -1,8 +1,14 @@
-mesa>=3.0,<4.0
-networkx>=3.2,<4.0
-traci>=1.20,<2.0
-sumolib>=1.20,<2.0
-pandas>=2.2,<3.0
-matplotlib>=3.8,<4.0
-PyYAML>=6.0,<7.0
-pytest>=8.0,<10.0
+# Python packages of the project, with the same versions as environment.yml (Python 3.11).
+# Recommended: conda env create -f environment.yml. For pip: python -m pip install -r requirements.txt
+# eclipse-sumo contains SUMO itself. Never mix results from different SUMO versions.
+mesa==3.3.1
+networkx==3.6.1
+numpy==2.4.6
+pandas==2.3.3
+matplotlib==3.11.2
+PyYAML==6.0.3
+pytest==9.2.0
+eclipse-sumo==1.28.0
+traci==1.28.0
+sumolib==1.28.0
+libsumo==1.28.0

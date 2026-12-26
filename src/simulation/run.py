@@ -57,6 +57,7 @@ from src.simulation.outputs import (
 )
 from src.simulation.run_folder import (
     DEFAULT_LABEL,
+    STARTUP_SETTINGS,
     check_label,
     resolved_config,
     write_config,
@@ -324,7 +325,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run one corridor simulation (SUMO + Mesa).",
         epilog="--set, --end and --config need a --label, so that the label "
-        f"{DEFAULT_LABEL!r} always holds the settings of config/scenarios.yaml.",
+        f"{DEFAULT_LABEL!r} always holds the settings of config/scenarios.yaml. Only "
+        f"{' and '.join(STARTUP_SETTINGS)} can be set without one: they do not change results.",
     )
     parser.add_argument("--policy", required=True, choices=POLICY_NAMES)
     parser.add_argument("--demand", required=True, help="demand level, e.g. low, normal, peak")
@@ -348,8 +350,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="run even if SUMO is not the version in environment.yml",
     )
     args = parser.parse_args(argv)
-    changed = args.set or args.end is not None or args.config != DEFAULT_SCENARIO_FILE
-    if changed and args.label is None:
+    names = {override.partition("=")[0].strip() for override in args.set}
+    new_setup = names - set(STARTUP_SETTINGS)
+    if args.label is None and (
+        new_setup or args.end is not None or args.config != DEFAULT_SCENARIO_FILE
+    ):
         parser.error("--set, --end and --config need --label NAME")
 
     logging.basicConfig(level=logging.INFO, format=_LOG_FORMAT)

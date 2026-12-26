@@ -60,7 +60,8 @@ def label_dir(network: NetworkConfig, routes: Path, tmp_path: Path) -> Path:
         {},
         {"policy": "conditional"},
         {"demand": "normal", "seed": 2},
-        {"overrides": ["simulation.backend=libsumo", "simulation.sumo_binary=sumo-gui"]},
+        {"overrides": ["simulation.backend=libsumo"]},
+        {"overrides": ["simulation.sumo_binary=sumo-gui"]},
     ],
 )
 def test_runs_of_the_same_setup_share_a_label(

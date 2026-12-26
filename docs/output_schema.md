@@ -44,7 +44,7 @@ Definitions are quoted from the SUMO TripInfo page (checked 2026-11-23):
 
 | Attribute | Unit | Meaning |
 |---|---|---|
-| `id` | | Vehicle ID. Flow vehicles are `<flowID>.<n>`, so the flow name tells the origin-destination (for example `car_main_EB.12`, `BoavistaW_to_Franca_peak.3`). |
+| `id` | | Vehicle ID. Flow vehicles are `<flowID>.<n>`, so the flow name tells the origin-destination (for example `car_main_EB.12`, `BoavistaW_to_Franca_main.3`; flows that start in the warm-up end in `_warmup`). |
 | `vType` | | Vehicle type (the documentation writes `vtype`; SUMO 1.28 writes `vType`). Buses are the types listed under `buses.vtypes` in `config/networks/<network>.yaml` (toy: `bus`, `metrobus`; Boavista: `bus`). |
 | `depart` | s | "The real departure time (the time the vehicle was inserted into the network)". |
 | `arrival` | s | "The time the vehicle reached his destination at". |
@@ -137,7 +137,7 @@ One row per completed bus stop visit, in order of departure.
 | `arrival_s`, `departure_s` | s | Actual arrival at and departure from the stop. |
 | `dwell_s` | s | `departure_s - arrival_s`. |
 | `schedule_delay_s` | s | `arrival_s - planned_arrival_s`: positive = late; empty without a reference. Includes the initial delay of the bus. |
-| `load_pax` | pax | Load when leaving the stop; empty if unknown. |
+| `load_pax` | pax | As in `bus_trips.csv`: the same number during the whole trip. |
 
 Example:
 
@@ -146,7 +146,7 @@ bus_id,line_id,line_type,stop_id,planned_arrival_s,arrival_s,departure_s,dwell_s
 bus_M1.0,M1,metrobus,stop_WB_1,77.353,89.5,109.5,20.0,12.147,15
 ```
 
-**Reference times on the Boavista network.** They come from the `until` times in Gabriel's bus routes, which SUMO took from a run with one bus per line and no cars. A delay of 60 s therefore means "60 s later than in that run", not "60 s behind the STCP timetable". Real traffic is slower than that run, so **some buses are late by construction, even without an initial delay**, and always at the same places: at low demand under S0 (seeds 1-5), 11 of the 64 line and stop pairs cause 77 % of the delays above 30 s (line `201:0` alone is typically 70-120 s late). To see the delay without the drawn part, subtract `initial_delay_s` (`bus_trips.csv`). Buses are not held at stops, so an early bus stays early (negative values). `python -m src.simulation.build_demand --network boavista` writes the times to `data/demand/boavista/timetable.csv`.
+**Reference times on the Boavista network.** They come from the `until` times of the bus routes in `gabriel_sumo_osm/`, which SUMO took from a run with one bus per line and no cars. A delay of 60 s therefore means "60 s later than in that run", not "60 s behind the STCP timetable". Real traffic is slower than that run, so **some buses are late by construction, even without an initial delay**, and always at the same places: at low demand under S0 (seeds 1-5), 11 of the 64 line and stop pairs cause 77 % of the delays above 30 s (line `201:0` alone is typically 70-120 s late). To see the delay without the drawn part, subtract `initial_delay_s` (`bus_trips.csv`). Buses are not held at stops, so an early bus stays early (negative values). `python -m src.simulation.build_demand --network boavista` writes the times to `data/demand/boavista/timetable.csv`.
 
 Columns are only ever added at the end, never renamed.
 
@@ -223,7 +223,7 @@ Everything needed to reproduce or audit the run:
 
 ## Measurement window
 
-The network starts empty. Discard the warm-up period before computing KPIs. The Boavista demand runs 0-4500 s, with 0-900 s at reduced flow as warm-up (`warm_up_s` in `config/networks/boavista.yaml`; Gabriel's choice, to be confirmed with pilot runs, for example with Welch's method on `summary.xml`). The output files contain the whole run; only `summary.csv` leaves the warm-up out. The toy runs 0-1800 s.
+The network starts empty. Discard the warm-up period before computing KPIs. The Boavista demand runs 0-4500 s, with 0-900 s at reduced flow as warm-up (`warm_up_s` in `config/networks/boavista.yaml`). The 900 s are an assumption. Check them with pilot runs, for example with Welch's method on `summary.xml`. The output files contain the whole run; only `summary.csv` leaves the warm-up out. The toy runs 0-1800 s.
 
 ---
 
@@ -235,7 +235,7 @@ Written by `python -m src.simulation.summarise FOLDER`, one row per finished run
 |---|---|---|
 | `network`, `label`, `policy`, `demand`, `seed` | | The run's identity. |
 | `bus_trips`, `car_trips` | | Finished trips that started after the warm-up. |
-| `bus_time_loss_s`, `car_time_loss_s` | s | Mean `timeLoss` of these trips (`tripinfo.xml`). |
+| `bus_time_loss_s`, `car_time_loss_s` | s | Mean `timeLoss` of these trips (`tripinfo.xml`). It does not include the wait before entering the network (`departDelay`). |
 | `bus_travel_time_s`, `car_travel_time_s` | s | Mean `duration` of these trips. |
 | `priorities` | | Granted priorities, all groups, whole run. |
 | `teleports` | | Teleports in the whole run. |

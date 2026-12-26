@@ -309,6 +309,13 @@ def test_unknown_backend_is_rejected(tmp_path: Path) -> None:
         load_scenario_config(path)
 
 
+def test_sumo_gui_without_traci_is_rejected() -> None:
+    gui = "simulation.sumo_binary=sumo-gui"
+    assert load_scenario_config(overrides=[gui]).sumo_binary == "sumo-gui"
+    with pytest.raises(ConfigError, match="sumo-gui needs 'backend: traci'"):
+        load_scenario_config(overrides=[gui, "simulation.backend=libsumo"])
+
+
 APPROACH = "{id: A, phase: 0, detectors: [{start_m: 0, length_m: 50, lanes: [x_0]}]}"
 
 

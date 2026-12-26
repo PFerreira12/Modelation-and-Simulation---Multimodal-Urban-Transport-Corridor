@@ -59,6 +59,8 @@ RUN = ["--policy", "fixed", "--demand", "normal", "--seed", "1", "--network", "t
     [
         (["--policy", "magic"], "invalid choice"),
         (["--set", "safety.lockout_s=5"], "need --label"),
+        (["--set", "simulation.backend=libsumo", "--set", "safety.lockout_s=5"], "need --label"),
+        (["--set", "simulation.networks_dir=elsewhere"], "need --label"),
         (["--end", "600"], "need --label"),
         (["--config", "other.yaml"], "need --label"),
         (["--label", "../elsewhere"], "use letters"),
@@ -74,6 +76,18 @@ def test_cli_rejects_wrong_arguments(
         main([*RUN, "--out", str(tmp_path), *arguments])
     assert message in capsys.readouterr().err
     assert not any(tmp_path.iterdir())
+
+
+def test_changing_only_how_sumo_is_started_needs_no_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+    monkeypatch.setattr(run, "run_once", lambda **arguments: calls.append(arguments))
+    for startup in ("simulation.backend=libsumo", "simulation.sumo_binary=sumo-gui"):
+        assert main([*RUN, "--out", str(tmp_path), "--set", startup]) == 0
+    assert [call["label"] for call in calls] == ["default", "default"]
+    assert calls[0]["scenario"].backend == "libsumo"
+    assert calls[1]["scenario"].sumo_binary == "sumo-gui"
 
 
 def test_cli_reports_an_unsafe_setting_without_running(

@@ -1,1 +1,1 @@
-"""Mesa model package reserved for future simulation logic."""
+"""Mesa model of the corridor: agents, policies, settings and data types. It never imports TraCI."""
