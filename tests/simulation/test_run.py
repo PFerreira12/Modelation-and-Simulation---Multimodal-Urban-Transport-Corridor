@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from src.model.config import load_network_config, load_scenario_config
+from src.model.config import ConfigError, load_network_config, load_scenario_config
+from src.simulation import run
 from src.simulation.run import main, run_once
 
 
@@ -50,6 +51,54 @@ def test_unknown_competition_rule_is_rejected_before_sumo_starts(tmp_path: Path)
     assert not any(tmp_path.iterdir())
 
 
-def test_cli_rejects_an_unknown_policy() -> None:
+RUN = ["--policy", "fixed", "--demand", "normal", "--seed", "1", "--network", "toy"]
+
+
+@pytest.mark.parametrize(
+    "arguments, message",
+    [
+        (["--policy", "magic"], "invalid choice"),
+        (["--set", "safety.lockout_s=5"], "need --label"),
+        (["--end", "600"], "need --label"),
+        (["--config", "other.yaml"], "need --label"),
+        (["--label", "../elsewhere"], "use letters"),
+        (["--label", ""], "use letters"),
+        (["--label", "x", "--end", "0"], "positive"),
+        (["--label", "x", "--end", "inf"], "positive"),
+    ],
+)
+def test_cli_rejects_wrong_arguments(
+    arguments: list[str], message: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit):
-        main(["--policy", "magic", "--demand", "normal", "--seed", "1"])
+        main([*RUN, "--out", str(tmp_path), *arguments])
+    assert message in capsys.readouterr().err
+    assert not any(tmp_path.iterdir())
+
+
+def test_cli_reports_an_unsafe_setting_without_running(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    arguments = ["--out", str(tmp_path), "--label", "x", "--set", "safety.min_green_s=1"]
+    assert main([*RUN, *arguments]) == 1
+    assert "safety.min_green_s must be from 5 to 30" in caplog.text
+    assert not any(tmp_path.iterdir())
+
+
+def test_another_sumo_version_stops_the_run_unless_it_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(run, "installed_sumo_version", lambda backend, sumo_binary: "9.9.9")
+    assert main([*RUN, "--out", str(tmp_path)]) == 1
+    assert "SUMO 9.9.9 is installed" in caplog.text and "--any-sumo-version" in caplog.text
+    assert not any(tmp_path.iterdir())
+    caplog.clear()
+    run.check_sumo_version("9.9.9", any_version=True)
+    assert "Never mix" in caplog.text
+
+
+def test_the_pinned_sumo_version_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "pinned_sumo_version", lambda: "9.9.9")
+    run.check_sumo_version("9.9.9", any_version=False)
+    with pytest.raises(ConfigError):
+        run.check_sumo_version("9.9.8", any_version=False)

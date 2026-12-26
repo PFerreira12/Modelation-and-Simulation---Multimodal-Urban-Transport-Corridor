@@ -1,19 +1,34 @@
-# Scenario configuration for the Mesa layer (one run = policy x demand level x seed).
+# Settings of the Mesa layer. One run = one policy x one demand level x one seed.
+#
+# Every number shows its unit and the accepted range. A value outside the range, a misspelt setting or
+# a wrong rule name stops the run with a message. The ranges are our own limits against typing mistakes
+# and unsafe values; they are not recommendations.
 # Units: seconds (s), metres (m), metres per second (m/s), vehicles (veh), passengers (pax).
-# Values without a source are marked as assumptions.
-# Paths are relative to the repository root.
+# "Assumption" marks a value without a source. Paths are relative to the repository root.
+#
+# To try a value without editing this file:
+#   python -m src.simulation.run --policy conditional --demand peak --seed 1 \
+#       --label delay60 --set conditional.delay_threshold_s=60
+# Results go to results/raw/<network>/<label>/<policy>_<demand>_<seed>/. One label holds one setup: a run
+# stops if its label already has runs with other settings. Every run saves the settings it used in
+# config_resolved.yaml.
+#
+# No setting here can create conflicting greens or shorten a pedestrian green: the controller only
+# changes how long a green lasts, and the pedestrian minimums come from config/signals/<network>.yaml.
 
 simulation:
-  sumo_binary: sumo              # headless binary on PATH (installed by eclipse-sumo in the conda env)
-  backend: traci                 # traci, or libsumo: same results, faster, but no sumo-gui
-  default_network: toy           # file name in networks_dir, without .yaml
+  sumo_binary: sumo              # program to start. sumo-gui shows the traffic (needs backend: traci)
+  backend: traci                 # traci or libsumo. Same results; libsumo is about 6 times faster but cannot show the traffic
+  default_network: boavista      # file name in networks_dir, without .yaml. toy = small test network, never report its results
   networks_dir: config/networks
-  results_dir: results/raw       # each run writes results_dir/<policy>_<demand>_<seed>/
+  results_dir: results/raw
 
-# Demand levels. The traffic of each level comes from ONE of:
-#   car_scale: X      Gabriel's route generator at this scale. 1.0 = car volume derived from city data
-#                     (gabriel_sumo_osm/REPORT.md, D-2). After changing it, run
-#                     `python -m src.simulation.build_demand --network boavista` again.
+# --- Demand levels ----------------------------------------------------------------------------------
+# The traffic of each level comes from ONE of:
+#   car_scale: X      0.05 to 1. Gabriel's route generator at this scale. 1 = car volume derived from
+#                     city data (gabriel_sumo_osm/REPORT.md, D-2), which blocks the network; above about
+#                     0.45 count the teleports. After changing it, run
+#                     `python -m src.simulation.build_demand` again.
 #   route_file: path  your own SUMO route file, used as it is; "{seed}" in the path becomes the run seed.
 #                     Leave out "until" at bus stops, or SUMO holds early buses there.
 # All three levels are scalings of the same AM-peak pattern (07:45-09:00), not different times of day.
@@ -21,9 +36,9 @@ simulation:
 #
 # Each bus also gets two random values when it enters. They depend only on the seed and the bus ID, so
 # they are the same under every policy:
-#   initial_delay_s   how late the bus already is (s). It moves the bus's schedule back, never the bus:
-#                     S0 and S1 traffic does not change, only S2 looks at delays.
-#   load_pax          passengers on board during the whole trip.
+#   initial_delay_s   s, -600 to 1800. How late the bus already is. It moves the bus's schedule back,
+#                     never the bus: S0 and S1 traffic does not change, only S2 looks at delays.
+#   load_pax          pax, 0 to 200. Passengers on board during the whole trip.
 # Ways to write them:
 #   off                                                 no initial delay / loads unknown
 #   {kind: constant, value: 30}
@@ -46,45 +61,53 @@ demand:
     initial_delay_s: {kind: normal, mean: 45, sd: 45, min: 0, max: 240}
     load_pax: {kind: normal, mean: 26, sd: 13, min: 0, max: 85}
 
-# Single queue definition for policies (S2) and KPIs: vehicles in the jam on a lane-area (E2)
-# detector, on the busiest lane of the approach. Detectors are laid out in config/signals/. Thresholds = SUMO 1.28 defaults, verified on
-# https://sumo.dlr.de/docs/Simulation/Output/Lanearea_Detectors_%28E2%29.html (2026-11-10).
+# --- Queues -----------------------------------------------------------------------------------------
+# One definition for the policies (S2) and the results: vehicles standing in a jam on a lane-area (E2)
+# detector, on the busiest lane of the approach. The detectors are laid out in config/signals/.
+# The three thresholds are the defaults of SUMO 1.28, checked on 2026-11-10 at
+# https://sumo.dlr.de/docs/Simulation/Output/Lanearea_Detectors_%28E2%29.html
 queue:
-  detector_period_s: 60          # aggregation interval of detectors.xml (output resolution only)
-  halting_speed_mps: 1.3889      # 5 km/h: slower than this counts as halting
-  halting_time_s: 1.0            # must be that slow for at least this long
-  jam_gap_m: 10.0                # max gap to the next halting vehicle to belong to the jam
-  vehicle_spacing_m: 7.0         # road taken by one queued car: 4.5 m long + 2.5 m gap (vType "car" in gabriel_sumo_osm/boavista.rou.xml). Only used to know how many cars a detector holds
+  detector_period_s: 60          # s, 1 to 3600. Interval of detectors.xml; changes the output only, not the traffic
+  halting_speed_mps: 1.3889      # m/s, 0.1 to 5. Slower than this counts as standing (5 km/h)
+  halting_time_s: 1.0            # s, 0 to 60. A vehicle must be that slow for at least this long
+  jam_gap_m: 10.0                # m, 1 to 50. Largest gap to the next standing vehicle of the same queue
+  # Road taken by one queued car: 4.5 m car + 2.5 m gap (gabriel_sumo_osm/boavista.rou.xml). Only used
+  # to work out how many cars a detector holds.
+  vehicle_spacing_m: 7.0         # m, 5 to 15
 
-# Priority request detection (S1 and S2). ETA = distance / max(speed, v_min_mps).
-# All values are assumptions. For comparison, Vancouver detects buses 15 s ahead (TSP Handbook 2005, p. 146).
+# --- When a bus asks for priority (S1 and S2) ---------------------------------------------------------
+# Arrival time at the stop line = distance / max(speed, v_min_mps).
 detection:
-  detection_eta_s: 20            # request priority when the bus is less than this from the stop line
-  v_min_mps: 1.0                 # speed floor for the ETA of a slow or stopped bus
-  clearance_margin_s: 2.0        # extra green after the ETA so the bus clears the stop line
+  detection_eta_s: 20            # s, 0 to 60. Asks when it arrives in less than this. Assumption; Vancouver uses 15 s (TSP Handbook 2005, p. 146)
+  v_min_mps: 1.0                 # m/s, 0.1 to 10. Lowest speed used in the formula, for slow or stopped buses. Assumption
+  clearance_margin_s: 2.0        # s, 0 to 10. Extra green after the arrival, so that the bus clears the stop line. Assumption
 
-# Safety envelope enforced by every signal-group controller. Pedestrian minimum greens are not here:
-# they come from config/signals/<network>.yaml and always apply on top of min_green_s.
+# --- Signal safety and limits (S1 and S2) -------------------------------------------------------------
+# Applied by the controller of every signal group, whatever the policy asks. The pedestrian minimum of
+# each group always applies on top of min_green_s.
 safety:
-  min_green_s: 8                 # shortest vehicle green. Source: real Porto plan, Vilarinho et al. 2017 (gabriel_sumo_osm/REPORT.md [6])
-  max_extension_s: 10            # longest single green extension. Source: AC Transit, Oakland (TSP Handbook 2005, p. 101); Vancouver uses 12-15 s (p. 145)
-  max_cross_red_s: 90            # longest red an extension may cause, yellow and all-red included. Assumption: one cycle
-  lockout_s: 90                  # no new priority at the same group within this time. One cycle: recovery takes 1-2 cycles (TSP Handbook 2005, p. 22)
-  # After a priority, compensate in the following green phases (within the limits above) so the
-  # group returns to its original schedule and stays coordinated with its neighbours.
-  # Own modelling choice (André, 2026-11-10); switch off for the sensitivity analysis.
+  min_green_s: 8                 # s, 5 to 30. Shortest vehicle green. Source: real Porto plan, Vilarinho et al. 2017 (gabriel_sumo_osm/REPORT.md [6])
+  max_extension_s: 10            # s, 0 to 30. Longest extension of a green. Source: AC Transit, Oakland (TSP Handbook 2005, p. 101); Vancouver uses 12-15 s (p. 145)
+  max_cross_red_s: 90            # s, 30 to 180. An extension may not keep the other street red for longer, yellow and all-red included. Assumption: one cycle
+  lockout_s: 90                  # s, 0 to 900. Time between two priorities at one group. One cycle: recovery takes 1-2 cycles (TSP Handbook 2005, p. 22)
+  # true or false. After a priority, the next greens make up for it (within the limits above), so the
+  # group returns to its schedule and stays coordinated with its neighbours. Own modelling choice.
   cycle_recovery: true
 
-# S2 conditional priority. A bus may ask for priority only if it meets every condition switched on here.
+# --- S2: conditional priority ---------------------------------------------------------------------------
+# A bus may ask for priority only if it meets every condition that is switched on (true).
 conditional:
+  # The bus must be late by more than the threshold. The timetable comes from a run without cars, so
+  # buses are late against it even without an initial delay.
   use_delay: true
-  # The bus must be later than this. Source: TriMet, Portland (TSP Handbook 2005, p. 159). The timetable
-  # comes from a run without cars, so buses are late against it even without an initial delay.
-  delay_threshold_s: 30
+  delay_threshold_s: 30          # s, 0 to 600. Source: TriMet, Portland (TSP Handbook 2005, p. 159)
+  # On every approach that would have to wait, the queue on the busiest lane must be below the threshold.
+  # Where a detector holds fewer cars than this, a full detector already counts as too long.
   use_queue: true
-  queue_threshold_veh: 8         # queue on the busiest lane of every waiting approach must be below this. Derived: what one lane discharges in the shortest side green (16 s at 1,800 veh/h). Where a detector holds fewer cars, a full detector already counts as too long
+  queue_threshold_veh: 8         # veh, 0 to 50. Derived: what one lane discharges in the shortest side green (16 s at 1,800 veh/h)
+  # The bus must carry more than the threshold.
   use_load: false
-  load_threshold_pax: 13         # the bus must carry more than this. STCP mean load 2024
+  load_threshold_pax: 13         # pax, 0 to 200. STCP mean load 2024
   # If another bus needs the opposite green within the detection time, the higher score goes first and
   # equal scores go to the first to arrive. If the bus that wins does not meet the conditions, nobody
   # gets priority. Rules (one small function each in src/model/policies/competition.py):

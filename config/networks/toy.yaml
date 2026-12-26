@@ -8,6 +8,7 @@ sumocfg: tests/fixtures/toy_corridor/toy.sumocfg
 route_file: tests/fixtures/toy_corridor/toy_{demand}.rou.xml
 step_length_s: 0.5               # SUMO step length = Mesa step length
 end_s: 1800                      # simulation horizon (s)
+warm_up_s: 0                     # no trips are left out: results of this network are never reported
 signals: config/signals/toy.yaml  # signal groups and queue detectors of this network
 controlled_groups: [J1, J2, J3]  # groups the Mesa controllers may act on; others run untouched
 

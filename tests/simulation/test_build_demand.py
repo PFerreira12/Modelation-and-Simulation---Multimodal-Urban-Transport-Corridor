@@ -75,9 +75,14 @@ def test_missing_generated_file_names_the_command_that_builds_it(
     network: NetworkConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(build_demand, "DEMAND_DIR", tmp_path)
-    level = DemandLevel("peak", car_scale=0.4, route_file=None)
-    with pytest.raises(FileNotFoundError, match="src.simulation.build_demand --network boavista"):
+    level = DemandLevel("peak", car_scale=0.45, route_file=None)  # not a scale of the YAML
+    with pytest.raises(FileNotFoundError) as error:
         build_demand.route_file(network, level, seed=1)
+    command = next(line for line in str(error.value).splitlines() if "python -m" in line)
+    arguments = command.partition("src.simulation.build_demand ")[2].split()
+    assert build_demand.main(arguments) == 0
+    assert build_demand.route_file(network, level, seed=1).is_file()
+    assert build_demand.main(["--set", "demand.peak.car_scale=40"]) == 1  # out of range
 
 
 def test_changing_the_scale_or_the_network_changes_the_file_name(

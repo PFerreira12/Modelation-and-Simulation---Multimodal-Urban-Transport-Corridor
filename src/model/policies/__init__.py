@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.model.config import ScenarioConfig
+from src.model.config import ConfigError, ScenarioConfig
 from src.model.policies.base import Policy
 from src.model.policies.bus_priority import BusPriorityPolicy
 from src.model.policies.competition import RULES
@@ -23,7 +23,7 @@ def build_policy(name: str, scenario: ScenarioConfig) -> Policy:
         A new policy instance.
 
     Raises:
-        ValueError: If the policy or the S2 competition rule is unknown.
+        ConfigError: If the policy or the S2 competition rule is unknown.
     """
     if name == "fixed":
         return FixedPolicy()
@@ -32,8 +32,8 @@ def build_policy(name: str, scenario: ScenarioConfig) -> Policy:
     if name == "conditional":
         rule_name = scenario.conditional.competition
         if rule_name not in RULES:
-            raise ValueError(f"Unknown competition rule {rule_name!r}; use one of {list(RULES)}.")
+            raise ConfigError(f"Unknown competition rule {rule_name!r}; use one of {list(RULES)}.")
         return ConditionalBusPriorityPolicy(
             scenario.detection, scenario.conditional, RULES[rule_name]
         )
-    raise ValueError(f"Unknown policy {name!r}; expected one of {POLICY_NAMES}.")
+    raise ConfigError(f"Unknown policy {name!r}; expected one of {POLICY_NAMES}.")

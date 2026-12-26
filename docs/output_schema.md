@@ -3,10 +3,10 @@
 Every run of `python -m src.simulation.run` writes one folder:
 
 ```
-results/raw/<policy>_<demand>_<seed>/
+results/raw/<network>/<label>/<policy>_<demand>_<seed>/
 ```
 
-for example `results/raw/bus_priority_peak_7/`. The policy is `fixed` (S0), `bus_priority` (S1) or `conditional` (S2). The demand is a level of `demand:` in `config/scenarios.yaml`: `low`, `normal` or `peak`.
+for example `results/raw/boavista/default/bus_priority_peak_7/`. A label holds one setup (see [running_experiments.md](running_experiments.md)). The policy is `fixed` (S0), `bus_priority` (S1) or `conditional` (S2). The demand is a level of `demand:` in `config/scenarios.yaml`: `low`, `normal` or `peak`.
 
 Units everywhere: seconds (s), metres (m), metres per second (m/s), vehicles (veh), passengers (pax). Times are simulation times in seconds from the start of the run. In CSV files an empty cell means "unknown / not applicable", and floats are rounded to 3 decimals.
 
@@ -19,7 +19,8 @@ Units everywhere: seconds (s), metres (m), metres per second (m/s), vehicles (ve
 | `bus_trips.csv` | Mesa | finished bus trip | bus travel time and delay against the reference |
 | `bus_stops.csv` | Mesa | bus stop visit | dwell, schedule delay at stops |
 | `policy_log.csv` | Mesa | controller decision | priority activations, denials and reasons |
-| `run_meta.json` | Mesa | run | parameters, seed, versions: reproducibility |
+| `run_meta.json` | Mesa | run | parameters, seed, versions: reproducibility. Written last: a folder without it is an unfinished run |
+| `config_resolved.yaml` | Mesa | run | all settings of the run, after `--set` |
 | `signals.xml` | SUMO | signal change of one controlled light | what the lights really did (basis of the safety audit) |
 | `detectors.add.xml`, `signals.add.xml` | Mesa | | what SUMO was asked to record (inputs, kept for traceability) |
 
@@ -183,13 +184,17 @@ time_s,group_id,event,bus_id,line_type,request_kind,schedule_delay_s,load_pax,et
 46.5,J1,ended,bus_L1.0,bus,,2.0,23,,0,2.0,0.0,-2.0,checked_out,,,,
 ```
 
+### `config_resolved.yaml`
+
+All settings the run used, with every `--set` applied. The first sections have the layout of `config/scenarios.yaml`, so the file can be given to `--config`. `network` adds the network settings, the SUMO version and a short code (hash) for each network file; `run` adds policy, demand, seed and the codes of the demand files. A code changes when the content of its file changes.
+
 ### `run_meta.json`
 
 Everything needed to reproduce or audit the run:
 
 | Key | Meaning |
 |---|---|
-| `policy`, `demand`, `seed`, `network` | The run's identity. |
+| `policy`, `demand`, `seed`, `network`, `label` | The run's identity. |
 | `demand_level` | Definition of the demand level at the time of the run: its `car_scale` or its own `route_file`, and the distributions of the initial delay and the load (`null` = off). |
 | `route_file` | Demand file used (identical across policies for the same demand and seed: paired comparison). |
 | `step_length_s`, `end_s` | Simulation step and horizon (s). |
@@ -201,7 +206,7 @@ Everything needed to reproduce or audit the run:
 | `final_drift_s` | How far each group is from its original schedule at the end (s, at most half a cycle). Close to 0 with cycle recovery, unless a priority was given shortly before the end. |
 | `buses_unfinished` | Buses still in the network at the horizon (not in `bus_trips.csv`). |
 | `sumo_command` | Exact SUMO command line. |
-| `sumo_version`, `versions` | SUMO, Python, Mesa, TraCI and sumolib versions. |
+| `sumo_version`, `versions` | SUMO, Python, Mesa, TraCI and sumolib versions. Never mix results from different SUMO versions. |
 | `git` | Commit hash and whether the working tree had uncommitted changes. |
 | `started_utc`, `wall_time_s` | When the run started and how long it took (s). |
 
@@ -218,4 +223,21 @@ Everything needed to reproduce or audit the run:
 
 ## Measurement window
 
-The network starts empty. Discard the warm-up period before computing KPIs. The warm-up length is to be decided from pilot runs, for example with Welch's method on `summary.xml`. The toy runs 0-1800 s. The Boavista demand runs 0-4500 s, with 0-900 s at reduced flow as warm-up.
+The network starts empty. Discard the warm-up period before computing KPIs. The Boavista demand runs 0-4500 s, with 0-900 s at reduced flow as warm-up (`warm_up_s` in `config/networks/boavista.yaml`; Gabriel's choice, to be confirmed with pilot runs, for example with Welch's method on `summary.xml`). The output files contain the whole run; only `summary.csv` leaves the warm-up out. The toy runs 0-1800 s.
+
+---
+
+## `summary.csv` (several runs)
+
+Written by `python -m src.simulation.summarise FOLDER`, one row per finished run below the folder.
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `network`, `label`, `policy`, `demand`, `seed` | | The run's identity. |
+| `bus_trips`, `car_trips` | | Finished trips that started after the warm-up. |
+| `bus_time_loss_s`, `car_time_loss_s` | s | Mean `timeLoss` of these trips (`tripinfo.xml`). |
+| `bus_travel_time_s`, `car_travel_time_s` | s | Mean `duration` of these trips. |
+| `priorities` | | Granted priorities, all groups, whole run. |
+| `teleports` | | Teleports in the whole run. |
+| `signals_safe` | | `True` if every value of `signal_audit` is 0. |
+| `end_s`, `sumo_version`, `git_commit`, `git_dirty` | | Horizon and versions. `git_dirty` is `True` if the code had uncommitted changes. |

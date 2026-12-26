@@ -5,7 +5,8 @@ name: boavista
 sumocfg: gabriel_sumo_osm/boavista.sumocfg
 # The vehicles come from the demand levels in config/scenarios.yaml.
 step_length_s: 0.5               # as in Gabriel's sumocfg
-end_s: 4500                      # 0-900 s warm-up (exclude from results), 900-4500 s = analysis hour
+end_s: 4500                      # simulation horizon (s)
+warm_up_s: 900                   # trips that start before this are left out of summaries (s). 900-4500 s = analysis hour (Gabriel's sumocfg)
 signals: config/signals/boavista.yaml   # signal groups and queue detectors, generated from the network
 # Groups the Mesa controllers may act on: the ones buses cross. The others run Gabriel's plan untouched.
 controlled_groups: [G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, G22]

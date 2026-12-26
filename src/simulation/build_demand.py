@@ -29,12 +29,13 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from src.model.config import (
     DEFAULT_SCENARIO_FILE,
     REPO_ROOT,
+    ConfigError,
     DemandLevel,
     NetworkConfig,
     load_network_config,
@@ -81,6 +82,7 @@ def route_file(network: NetworkConfig, level: DemandLevel, seed: int) -> Path:
         path = generated_route_file(network, level.car_scale)
         hint = (
             f"\nBuild it with: python -m src.simulation.build_demand --network {network.name}"
+            f" --set demand.{level.name}.car_scale={level.car_scale:g}"
             "\n(needed once, and again after changing a car_scale or updating the network)"
         )
     if not path.is_file():
@@ -90,13 +92,18 @@ def route_file(network: NetworkConfig, level: DemandLevel, seed: int) -> Path:
 
 def generated_route_file(network: NetworkConfig, car_scale: float) -> Path:
     """Path of the generated route file for one car scale and the current generator inputs."""
-    network_dir = network.sumocfg.parent
-    digest = hashlib.sha256()
-    for name in (GENERATOR, *GENERATOR_INPUTS):
-        # Line endings depend on each machine's git settings, not on the content.
-        digest.update((network_dir / name).read_bytes().replace(b"\r\n", b"\n"))
-    name = f"{network.name}_scale{car_scale:g}_{digest.hexdigest()[:8]}.rou.xml"
+    inputs = [network.sumocfg.parent / name for name in (GENERATOR, *GENERATOR_INPUTS)]
+    name = f"{network.name}_scale{car_scale:g}_{fingerprint(inputs)}.rou.xml"
     return DEMAND_DIR / network.name / name
+
+
+def fingerprint(files: Iterable[Path]) -> str:
+    """Return a short code that changes when the content of the files changes."""
+    digest = hashlib.sha256()
+    for path in files:
+        # Line endings depend on each machine's git settings, not on the content.
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:8]
 
 
 def generate_routes(network: NetworkConfig, car_scale: float) -> ET.ElementTree:
@@ -191,10 +198,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the route files of the demand levels.")
     parser.add_argument("--network", help="network config name (default: from scenarios.yaml)")
     parser.add_argument("--config", type=Path, default=DEFAULT_SCENARIO_FILE)
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="change one setting, e.g. demand.peak.car_scale=0.45 (repeat for more)",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    scenario = load_scenario_config(args.config)
-    network = load_network_config(args.network or scenario.default_network, scenario.networks_dir)
+    try:
+        scenario = load_scenario_config(args.config, args.set)
+        name = args.network or scenario.default_network
+        network = load_network_config(name, scenario.networks_dir)
+    except ConfigError as error:
+        logger.error("%s", error)
+        return 1
     if network.route_file_pattern is not None:
         logger.info("Network %s has its own route files: nothing to build.", network.name)
         return 0

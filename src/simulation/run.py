@@ -4,7 +4,12 @@ Example::
 
     python -m src.simulation.run --policy fixed --demand normal --seed 1
 
-Outputs go to ``<out>/<policy>_<demand>_<seed>/`` (column reference: docs/output_schema.md).
+Any setting of ``config/scenarios.yaml`` can be changed for one run, under its own label::
+
+    python -m src.simulation.run --policy conditional --demand peak --seed 1 \\
+        --label delay60 --set conditional.delay_threshold_s=60
+
+Outputs go to ``<out>/<network>/<label>/<policy>_<demand>_<seed>/`` (docs/output_schema.md).
 """
 
 from __future__ import annotations
@@ -12,33 +17,49 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import logging
+import re
 import time
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
 from src.integration.detectors import write_detector_file
-from src.integration.traci_adapter import TraciAdapter
+from src.integration.traci_adapter import TraciAdapter, installed_sumo_version
 from src.model.config import (
     DEFAULT_SCENARIO_FILE,
+    ConfigError,
     NetworkConfig,
     ScenarioConfig,
     load_network_config,
     load_scenario_config,
+    pinned_sumo_version,
 )
 from src.model.corridor_model import CorridorModel
 from src.model.policies import POLICY_NAMES, build_policy
-from src.model.signal_groups import GroupPlan, QueueDetector, build_plan, check_in_step
+from src.model.signal_groups import (
+    GroupPlan,
+    QueueDetector,
+    SignalGroupError,
+    build_plan,
+    check_in_step,
+)
 from src.model.types import BusTripRecord, PolicyLogRecord, StopVisitRecord
 from src.simulation.build_demand import route_file
 from src.simulation.outputs import (
     BUS_STOPS_FILE,
     BUS_TRIPS_FILE,
     POLICY_LOG_FILE,
+    RUN_META_FILE,
     git_state,
     package_versions,
     write_records,
     write_run_meta,
+)
+from src.simulation.run_folder import (
+    DEFAULT_LABEL,
+    check_label,
+    resolved_config,
+    write_config,
 )
 from src.simulation.signal_audit import (
     SIGNAL_RECORD_ADDITIONAL_FILE,
@@ -70,7 +91,9 @@ def run_once(
     network: NetworkConfig,
     scenario: ScenarioConfig,
     out_root: Path,
+    label: str = DEFAULT_LABEL,
     end_s: float | None = None,
+    any_sumo_version: bool = False,
 ) -> Path:
     """Run one simulation through the Mesa layer and write all outputs.
 
@@ -80,26 +103,44 @@ def run_once(
         seed: Run seed (SUMO and Mesa).
         network: Network ID contract.
         scenario: Shared scenario settings.
-        out_root: Root folder; the run writes into ``out_root/<policy>_<demand>_<seed>/``.
+        out_root: Root folder; the run writes into
+            ``out_root/<network>/<label>/<policy>_<demand>_<seed>/``.
+        label: Name of the setup.
         end_s: Horizon override (s); defaults to ``network.end_s``.
+        any_sumo_version: Accept another SUMO version than the one in ``environment.yml``.
 
     Returns:
         The run folder.
 
     Raises:
-        ValueError: If the demand level, the policy or its competition rule is unknown.
-        FileNotFoundError: If the route file or the timetable does not exist.
+        ConfigError: If the demand level, the policy or its competition rule is unknown, SUMO has
+            another version, or the label already holds runs of another setup.
+        FileNotFoundError: If SUMO, the route file or the timetable does not exist.
+        SignalGroupError: If the signal programs do not match the signal groups.
         UnsafeSignalsError: If the signal audit found a violation. The outputs are written first.
     """
     if demand not in scenario.demand:
-        raise ValueError(f"Unknown demand {demand!r}; expected one of {list(scenario.demand)}.")
-    # These come first, so that a missing file or a wrong name stops the run before it writes.
+        raise ConfigError(f"Unknown demand {demand!r}; expected one of {list(scenario.demand)}.")
+    # The checks come first, so that a run that cannot start does not touch existing results.
     routes = route_file(network, scenario.demand[demand], seed)
     timetable = network.buses.timetable(demand)
     policy = build_policy(policy_name, scenario)
     horizon_s = network.end_s if end_s is None else end_s
-    out_dir = out_root / f"{policy_name}_{demand}_{seed}"
+    sumo_version = installed_sumo_version(scenario.backend, scenario.sumo_binary)
+    check_sumo_version(sumo_version, any_version=any_sumo_version)
+    timetable_file = network.buses.timetable_file(demand)
+    config = resolved_config(
+        scenario,
+        dataclasses.replace(network, end_s=horizon_s),
+        sumo_version=sumo_version,
+        run={"policy": policy_name, "demand": demand, "seed": seed},
+        run_files=[routes, *([timetable_file] if timetable_file else [])],
+    )
+    label_dir = out_root / network.name / label
+    check_label(label_dir, config)
+    out_dir = label_dir / f"{policy_name}_{demand}_{seed}"
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / RUN_META_FILE).unlink(missing_ok=True)  # written last: marks a finished run
     detectors = [
         detector
         for group in network.groups
@@ -130,13 +171,13 @@ def run_once(
         observed_tls=[group.lights[0].tls_id for group in network.groups],
         backend=scenario.backend,
     ) as adapter:
-        sumo_version = adapter.sumo_version()
         programs = adapter.signal_programs(network.light_ids)
         plans = [build_plan(group, programs) for group in network.groups]
         states = adapter.signal_states(network.light_ids)
         check_in_step(network.groups, {state.tls_id: state for state in states})
         if policy_name == "conditional":
             _warn_about_s2_limits(plans, scenario, has_timetable=bool(timetable.offsets_s))
+        write_config(out_dir, config)
         model = CorridorModel(
             adapter,
             policy,
@@ -167,6 +208,7 @@ def run_once(
             "demand": demand,
             "seed": seed,
             "network": network.name,
+            "label": label,
             "demand_level": dataclasses.asdict(scenario.demand[demand]),
             "route_file": str(routes),
             "step_length_s": network.step_length_s,
@@ -180,7 +222,7 @@ def run_once(
             "activations": {g: c.activations for g, c in model.controllers.items()},
             "final_drift_s": {g: round(c.drift_s, 3) for g, c in model.controllers.items()},
             "sumo_command": command,
-            "sumo_version": sumo_version,
+            "sumo_version": f"SUMO {sumo_version}",
             "versions": package_versions(),
             "git": git_state(),
             "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -192,6 +234,32 @@ def run_once(
     if not audit.is_safe:
         raise UnsafeSignalsError(f"Unsafe signals, do not use this run ({out_dir}): {audit}")
     return out_dir
+
+
+def check_sumo_version(found: str, *, any_version: bool) -> None:
+    """Stop if SUMO is not the version the team agreed on.
+
+    The same run gives different results with another version, so results of different versions
+    must never be mixed.
+
+    Args:
+        found: Version that would be used.
+        any_version: Only log a warning.
+
+    Raises:
+        ConfigError: If the version differs and ``any_version`` is false.
+    """
+    pinned = pinned_sumo_version()
+    if found == pinned:
+        return
+    message = f"SUMO {found} is installed, but environment.yml asks for {pinned}."
+    if not any_version:
+        raise ConfigError(
+            f"{message} Results change with the version. Install the right one with: "
+            "conda env update -f environment.yml --prune\n"
+            "To run anyway, add --any-sumo-version and never mix these results with others."
+        )
+    logger.warning("%s Never mix these results with others.", message)
 
 
 def _warn_about_s2_limits(
@@ -253,31 +321,73 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         Process exit code (0 on success).
     """
-    parser = argparse.ArgumentParser(description="Run one corridor simulation (SUMO + Mesa).")
+    parser = argparse.ArgumentParser(
+        description="Run one corridor simulation (SUMO + Mesa).",
+        epilog="--set, --end and --config need a --label, so that the label "
+        f"{DEFAULT_LABEL!r} always holds the settings of config/scenarios.yaml.",
+    )
     parser.add_argument("--policy", required=True, choices=POLICY_NAMES)
     parser.add_argument("--demand", required=True, help="demand level, e.g. low, normal, peak")
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--network", help="network config name (default: from scenarios.yaml)")
     parser.add_argument("--config", type=Path, default=DEFAULT_SCENARIO_FILE)
     parser.add_argument("--out", type=Path, help="results root (default: from scenarios.yaml)")
-    parser.add_argument("--end", type=float, help="override the simulation horizon (s)")
+    parser.add_argument("--label", type=_label, help="name of this setup (folder of its results)")
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="change one setting of the scenario file for this run, e.g. "
+        "conditional.delay_threshold_s=60 (repeat for more)",
+    )
+    parser.add_argument("--end", type=_positive_s, help="override the simulation horizon (s)")
+    parser.add_argument(
+        "--any-sumo-version",
+        action="store_true",
+        help="run even if SUMO is not the version in environment.yml",
+    )
     args = parser.parse_args(argv)
+    changed = args.set or args.end is not None or args.config != DEFAULT_SCENARIO_FILE
+    if changed and args.label is None:
+        parser.error("--set, --end and --config need --label NAME")
 
     logging.basicConfig(level=logging.INFO, format=_LOG_FORMAT)
     logging.getLogger("MESA").setLevel(logging.WARNING)  # Mesa logs every step at INFO
 
-    scenario = load_scenario_config(args.config)
-    network = load_network_config(args.network or scenario.default_network, scenario.networks_dir)
-    run_once(
-        policy_name=args.policy,
-        demand=args.demand,
-        seed=args.seed,
-        network=network,
-        scenario=scenario,
-        out_root=args.out or scenario.results_dir,
-        end_s=args.end,
-    )
+    try:
+        scenario = load_scenario_config(args.config, args.set)
+        run_once(
+            policy_name=args.policy,
+            demand=args.demand,
+            seed=args.seed,
+            network=load_network_config(
+                args.network or scenario.default_network, scenario.networks_dir
+            ),
+            scenario=scenario,
+            out_root=args.out or scenario.results_dir,
+            label=args.label or DEFAULT_LABEL,
+            end_s=args.end,
+            any_sumo_version=args.any_sumo_version,
+        )
+    except (ConfigError, FileNotFoundError, SignalGroupError, UnsafeSignalsError) as error:
+        logger.error("%s", error)
+        return 1
     return 0
+
+
+def _label(text: str) -> str:
+    """Accept names that are safe as a folder name on every system."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", text):
+        raise argparse.ArgumentTypeError("use letters, digits, '_', '-' and '.' only")
+    return text
+
+
+def _positive_s(text: str) -> float:
+    value = float(text)
+    if not 0 < value < float("inf"):
+        raise argparse.ArgumentTypeError("must be a positive number of seconds")
+    return value
 
 
 if __name__ == "__main__":

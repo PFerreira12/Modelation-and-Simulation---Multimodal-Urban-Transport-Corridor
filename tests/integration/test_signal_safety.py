@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from src.model.config import ScenarioConfig, load_network_config
+from src.model.config import RANGES, SafetyParams, ScenarioConfig, load_network_config
 from src.simulation.outputs import POLICY_LOG_FILE, RUN_META_FILE
 from src.simulation.run import UnsafeSignalsError, run_once
 from src.simulation.signal_audit import SignalAudit
@@ -30,10 +30,19 @@ def _run(scenario: ScenarioConfig, out_root: Path, end_s: float) -> Path:
 def test_bus_priority_on_the_real_network_never_creates_unsafe_signals(
     scenario: ScenarioConfig, tmp_path: Path
 ) -> None:
-    # No lockout and long extensions: many more interventions than in a normal run.
-    busy = dataclasses.replace(
-        scenario, safety=dataclasses.replace(scenario.safety, lockout_s=0.0, max_extension_s=30.0)
+    # The loosest settings that are accepted: many more interventions than in a normal run.
+    limits = RANGES["safety"]
+    loosest = SafetyParams(
+        min_green_s=limits["min_green_s"][0],
+        max_extension_s=limits["max_extension_s"][1],
+        max_cross_red_s=limits["max_cross_red_s"][1],
+        lockout_s=limits["lockout_s"][0],
+        cycle_recovery=True,
     )
+    detection = dataclasses.replace(
+        scenario.detection, detection_eta_s=RANGES["detection"]["detection_eta_s"][1]
+    )
+    busy = dataclasses.replace(scenario, safety=loosest, detection=detection)
     run_dir = _run(busy, tmp_path, end_s=1800.0)
     meta = json.loads((run_dir / RUN_META_FILE).read_text(encoding="utf-8"))
     assert SignalAudit(**meta["signal_audit"]) == SignalAudit()

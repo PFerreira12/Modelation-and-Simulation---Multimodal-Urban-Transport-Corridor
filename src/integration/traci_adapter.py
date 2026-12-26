@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import logging
 import math
+import shutil
+import subprocess
 from collections.abc import Collection, Sequence
 from importlib import import_module
+from pathlib import Path
 from types import ModuleType, TracebackType
 
 from src.integration.sumo_interface import _get_traci
@@ -47,6 +50,33 @@ def _load_backend(name: str) -> ModuleType:
             f"SUMO backend {name!r} is not installed. Update the environment with "
             "`conda env update -f environment.yml`, or use the 'traci' backend."
         ) from exc
+
+
+def installed_sumo_version(backend: str, sumo_binary: str) -> str:
+    """Return the version of the SUMO a run would use, without starting a simulation.
+
+    Args:
+        backend: ``"traci"`` or ``"libsumo"``.
+        sumo_binary: Name or path of the SUMO executable (used by ``traci`` only).
+
+    Returns:
+        The version, for example ``"1.28.0"``.
+
+    Raises:
+        FileNotFoundError: If the executable does not exist.
+    """
+    if backend == "libsumo":
+        return str(_load_backend(backend).getVersion()[1]).split()[-1]
+    program = shutil.which(sumo_binary)
+    if program is None:
+        raise FileNotFoundError(
+            f"SUMO program {sumo_binary!r} not found. Activate the environment first: "
+            "conda activate ms-corridor"
+        )
+    # On Windows sumo-gui prints no version, so the sumo installed next to it is asked instead.
+    command = [str(Path(program).with_name("sumo")), "--version"]
+    output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    return output.splitlines()[0].split()[-1]  # "Eclipse SUMO sumo 1.28.0"
 
 
 class TraciAdapter:
@@ -207,10 +237,6 @@ class TraciAdapter:
             target_time_s: Absolute simulation time to reach (s).
         """
         self._traci.simulationStep(target_time_s)
-
-    def sumo_version(self) -> str:
-        """Return the version string reported by the running SUMO, for example ``"SUMO 1.28.0"``."""
-        return str(self._traci.getVersion()[1])
 
     def _is_bus(self, vehicle_id: str) -> bool:
         return self._traci.vehicle.getTypeID(vehicle_id) in self._bus_vtypes
