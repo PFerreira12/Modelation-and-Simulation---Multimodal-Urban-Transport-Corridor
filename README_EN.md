@@ -36,6 +36,7 @@ python -m src.simulation.run --policy conditional --demand peak --seed 1
 |---|---|
 | [docs/how_to_build_and_run.md](docs/how_to_build_and_run.md) | Installation and first check |
 | [docs/running_experiments.md](docs/running_experiments.md) | Single runs, batches, changing settings, watching the traffic |
+| [docs/GUIDE_FOR_PEDRO.md](docs/GUIDE_FOR_PEDRO.md) | Every setting, suggested experiments, what is left to do |
 | [docs/output_schema.md](docs/output_schema.md) | Every output file and column |
 | [docs/ODD.md](docs/ODD.md) | Description of the model (ODD protocol), with assumptions and limitations |
 | [gabriel_sumo_osm/REPORT.md](gabriel_sumo_osm/REPORT.md) | Road network, signal plans and car demand |

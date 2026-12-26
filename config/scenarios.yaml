@@ -13,8 +13,9 @@
 # stops if its label already has runs with other settings. Every run saves the settings it used in
 # config_resolved.yaml.
 #
-# No setting here can create conflicting greens or shorten a pedestrian green: the controller only
-# changes how long a green lasts, and the pedestrian minimums come from config/signals/<network>.yaml.
+# No setting here can create conflicting greens or cut a pedestrian green below its minimum: the
+# controller only changes how long a green lasts, and the pedestrian minimums come from
+# config/signals/<network>.yaml.
 
 simulation:
   sumo_binary: sumo              # program to start. sumo-gui shows the traffic (needs backend: traci)
