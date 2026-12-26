@@ -6,8 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from src.model.config import REPO_ROOT, ConfigError, load_network_config, load_scenario_config
-from src.model.types import ApproachRole, LineType
+from src.model.config import (
+    REPO_ROOT,
+    ConfigError,
+    load_network_config,
+    load_scenario_config,
+    load_signal_groups,
+)
+from src.model.types import LineType
 
 BUSES = """
 buses:
@@ -115,31 +121,79 @@ def test_missing_timetable_for_a_demand_level_is_reported(tmp_path: Path) -> Non
         network.buses.timetable("peak")
 
 
-def test_toy_approaches_load_with_default_detector_length() -> None:
+def test_toy_approaches_load_with_one_detector_per_lane() -> None:
     network = load_network_config("toy", load_scenario_config().networks_dir)
-    assert len(network.approaches) == 12
-    cross = [a for a in network.approaches if a.role is ApproachRole.CROSS]
-    assert len(cross) == 6 and all(len(a.lanes) == 1 for a in cross)
-    assert {a.detector_length_m for a in network.approaches} == {80.0}
-    assert network.approaches[0].detector_ids() == ("e2_W_J1_0", "e2_W_J1_1")
+    approaches = [approach for group in network.groups for approach in group.approaches]
+    assert len(approaches) == 12
+    assert [d.detector_id for d in approaches[0].detectors] == ["J1_EB_lane1", "J1_EB_lane2"]
+    assert {d.length_m for a in approaches for d in a.detectors} == {80.0}
+    assert approaches[0].capacity_veh(vehicle_spacing_m=7.0) == 11
 
 
-def test_duplicate_approach_lanes_are_rejected(tmp_path: Path) -> None:
-    approaches = (
-        "detector_length_m: 50\n"
-        "approaches:\n"
-        "  - {id: A, tls: J1, role: main, lanes: [x_0]}\n"
-        "  - {id: B, tls: J1, role: cross, lanes: [x_0]}\n"
+def test_toy_controls_one_light_per_group() -> None:
+    network = load_network_config("toy", load_scenario_config().networks_dir)
+    assert [group.group_id for group in network.groups] == ["J1", "J2", "J3"]
+    assert network.light_ids == ["J1", "J2", "J3"]
+
+
+def _signals_file(tmp_path: Path, second_light: str) -> str:
+    path = tmp_path / "signals.yaml"
+    path.write_text(
+        "groups:\n"
+        "  - {id: A, min_green_s: {0: 8}, lights: [{id: a, crossings: [1]}]}\n"
+        f"  - {{id: B, min_green_s: {{0: 8}}, lights: [{{id: {second_light}}}]}}\n",
+        encoding="utf-8",
     )
-    _network_file(tmp_path, buses=BUSES + approaches)
-    with pytest.raises(ConfigError, match="unique"):
+    return f"signals: {path}\n"
+
+
+@pytest.mark.parametrize(
+    "controlled, second_light, message",
+    [("[A, Z]", "b", "not in"), ("[A, B]", "a", "more than one controlled group")],
+)
+def test_unknown_groups_and_shared_lights_are_rejected(
+    tmp_path: Path, controlled: str, second_light: str, message: str
+) -> None:
+    signals = _signals_file(tmp_path, second_light) + f"controlled_groups: {controlled}\n"
+    _network_file(tmp_path, buses=BUSES + signals)
+    with pytest.raises(ConfigError, match=message):
         load_network_config("net", tmp_path)
 
 
-def test_unknown_approach_role_is_rejected(tmp_path: Path) -> None:
-    approaches = (
-        "detector_length_m: 50\napproaches:\n  - {id: A, tls: J1, role: side, lanes: [x]}\n"
+def test_signal_groups_load_minimums_and_crossing_links(tmp_path: Path) -> None:
+    signals = _signals_file(tmp_path, "b") + "controlled_groups: [A]\n"
+    _network_file(tmp_path, buses=BUSES + signals)
+    (group,) = load_network_config("net", tmp_path).groups
+    assert group.min_green_s == {0: 8.0}
+    assert group.lights[0].crossing_links == {1}
+
+
+def test_unknown_backend_is_rejected(tmp_path: Path) -> None:
+    text = (REPO_ROOT / "config" / "scenarios.yaml").read_text(encoding="utf-8")
+    path = tmp_path / "scenarios.yaml"
+    path.write_text(text.replace("backend: traci", "backend: telnet"), encoding="utf-8")
+    with pytest.raises(ConfigError, match="backend"):
+        load_scenario_config(path)
+
+
+APPROACH = "{id: A, phase: 0, detectors: [{start_m: 0, length_m: 50, lanes: [x_0]}]}"
+
+
+@pytest.mark.parametrize(
+    "approaches, message",
+    [
+        (f"{APPROACH}, {APPROACH}", "unique"),
+        (APPROACH.replace("50", "0"), "length_m"),
+        (APPROACH.replace("[x_0]", "[]"), "at least one lane"),
+        ("{id: A, phase: 0, detectors: []}", "at least one lane"),
+    ],
+)
+def test_invalid_approaches_are_rejected(tmp_path: Path, approaches: str, message: str) -> None:
+    path = tmp_path / "signals.yaml"
+    path.write_text(
+        f"groups:\n  - {{id: X, min_green_s: {{0: 0}}, lights: [{{id: X}}], "
+        f"approaches: [{approaches}]}}\n",
+        encoding="utf-8",
     )
-    _network_file(tmp_path, buses=BUSES + approaches)
-    with pytest.raises(ConfigError, match="role"):
-        load_network_config("net", tmp_path)
+    with pytest.raises(ConfigError, match=message):
+        load_signal_groups(path)

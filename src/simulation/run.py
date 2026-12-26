@@ -13,12 +13,11 @@ import argparse
 import dataclasses
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
 from src.integration.detectors import write_detector_file
-from src.integration.sumocfg import sumocfg_files
 from src.integration.traci_adapter import TraciAdapter
 from src.model.config import (
     DEFAULT_SCENARIO_FILE,
@@ -29,7 +28,8 @@ from src.model.config import (
 )
 from src.model.corridor_model import CorridorModel
 from src.model.policies import POLICY_NAMES, build_policy
-from src.model.types import ApproachRole, BusTripRecord, PolicyLogRecord, StopVisitRecord
+from src.model.signal_groups import GroupPlan, QueueDetector, build_plan, check_in_step
+from src.model.types import BusTripRecord, PolicyLogRecord, StopVisitRecord
 from src.simulation.outputs import (
     BUS_STOPS_FILE,
     BUS_TRIPS_FILE,
@@ -38,6 +38,13 @@ from src.simulation.outputs import (
     package_versions,
     write_records,
     write_run_meta,
+)
+from src.simulation.signal_audit import (
+    SIGNAL_RECORD_ADDITIONAL_FILE,
+    SIGNAL_RECORD_FILE,
+    SignalAudit,
+    audit_signals,
+    write_signal_record_request,
 )
 from src.simulation.sumo_command import (
     DETECTORS_ADDITIONAL_FILE,
@@ -48,6 +55,10 @@ from src.simulation.sumo_command import (
 logger = logging.getLogger(__name__)
 
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
+
+class UnsafeSignalsError(RuntimeError):
+    """Raised after a run in which the signal audit found a safety violation."""
 
 
 def run_once(
@@ -76,13 +87,26 @@ def run_once(
 
     Raises:
         ValueError: If the demand level is not declared in the scenario configuration.
+        UnsafeSignalsError: If the signal audit found a violation. The outputs are written first.
     """
     if demand not in scenario.demand_levels:
         raise ValueError(f"Unknown demand {demand!r}; expected one of {scenario.demand_levels}.")
     horizon_s = network.end_s if end_s is None else end_s
     out_dir = out_root / f"{policy_name}_{demand}_{seed}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    detector_ids, extra_files = prepare_detectors(network, scenario, out_dir)
+    detectors = [
+        detector
+        for group in network.groups
+        for approach in group.approaches
+        for detector in approach.detectors
+    ]
+    extra_files = prepare_detectors(detectors, scenario, out_dir)
+    if network.groups:
+        request_file = out_dir.resolve() / SIGNAL_RECORD_ADDITIONAL_FILE
+        write_signal_record_request(
+            request_file, network.light_ids, out_dir.resolve() / SIGNAL_RECORD_FILE
+        )
+        extra_files = [*extra_files, request_file]
     command = build_sumo_command(
         network,
         demand=demand,
@@ -94,16 +118,21 @@ def run_once(
     )
     policy = build_policy(policy_name, scenario)
     timetable = network.buses.timetable(demand)  # fails before SUMO starts if the file is missing
-    if policy_name == "conditional":
-        _warn_about_lights_s2_cannot_serve(network)
     started = time.perf_counter()
     with TraciAdapter(
         command,
         bus_vtypes=network.buses.vtypes.keys(),
-        detector_ids=detector_ids,
-        controlled_tls=network.controlled_tls,
+        detector_ids=[detector.detector_id for detector in detectors],
+        observed_tls=[group.lights[0].tls_id for group in network.groups],
+        backend=scenario.backend,
     ) as adapter:
         sumo_version = adapter.sumo_version()
+        programs = adapter.signal_programs(network.light_ids)
+        plans = [build_plan(group, programs) for group in network.groups]
+        states = adapter.signal_states(network.light_ids)
+        check_in_step(network.groups, {state.tls_id: state for state in states})
+        if policy_name == "conditional":
+            _warn_about_s2_limits(plans, scenario, has_timetable=bool(timetable.offsets_s))
         model = CorridorModel(
             adapter,
             policy,
@@ -112,11 +141,16 @@ def run_once(
             end_s=horizon_s,
             seed=seed,
             safety=scenario.safety,
+            vehicle_spacing_m=scenario.queue.vehicle_spacing_m,
             timetable=timetable,
-            approaches=network.approaches,
-            programs=adapter.signal_programs(),
+            plans=plans,
         )
         model.run()
+    audit = (
+        audit_signals(out_dir / SIGNAL_RECORD_FILE, plans, programs, model.time_s)
+        if plans
+        else SignalAudit()
+    )
     write_records(out_dir / BUS_STOPS_FILE, StopVisitRecord, model.stop_visits)
     write_records(out_dir / BUS_TRIPS_FILE, BusTripRecord, model.bus_trips)
     write_records(out_dir / POLICY_LOG_FILE, PolicyLogRecord, model.policy_log)
@@ -130,12 +164,14 @@ def run_once(
             "route_file": str(network.route_file(demand, seed)),
             "step_length_s": network.step_length_s,
             "end_s": horizon_s,
-            "controlled_tls": list(network.controlled_tls),
+            "backend": scenario.backend,
+            "controlled_groups": [group.group_id for group in network.groups],
+            "signal_audit": dataclasses.asdict(audit),
             "detection": dataclasses.asdict(scenario.detection),
             "safety": dataclasses.asdict(scenario.safety),
             "conditional": dataclasses.asdict(scenario.conditional),
-            "activations": {tls: c.activations for tls, c in model.controllers.items()},
-            "final_drift_s": {tls: round(c.drift_s, 3) for tls, c in model.controllers.items()},
+            "activations": {g: c.activations for g, c in model.controllers.items()},
+            "final_drift_s": {g: round(c.drift_s, 3) for g, c in model.controllers.items()},
             "sumo_command": command,
             "sumo_version": sumo_version,
             "versions": package_versions(),
@@ -146,39 +182,57 @@ def run_once(
         },
     )
     logger.info("Outputs written to %s", out_dir)
+    if not audit.is_safe:
+        raise UnsafeSignalsError(f"Unsafe signals, do not use this run ({out_dir}): {audit}")
     return out_dir
 
 
-def _warn_about_lights_s2_cannot_serve(network: NetworkConfig) -> None:
-    """Log controlled lights without monitored cross streets: S2 never grants priority there."""
-    with_cross = {a.tls_id for a in network.approaches if a.role is ApproachRole.CROSS}
-    missing = [tls_id for tls_id in network.controlled_tls if tls_id not in with_cross]
-    if missing:
-        logger.warning("S2 cannot grant priority at %s: no cross street monitored", missing)
-    if network.buses.timetable_pattern is None:
+def _warn_about_s2_limits(
+    plans: Iterable[GroupPlan], scenario: ScenarioConfig, *, has_timetable: bool
+) -> None:
+    """Log where S2 can never give priority, or uses a lower queue threshold than configured."""
+    threshold_veh = scenario.conditional.queue_threshold_veh
+    not_monitored, short = [], []
+    for plan in plans:
+        if len(plan.vehicle_phases) < 2:
+            continue  # mid-block crossing: no vehicles have to wait for the bus
+        monitored = {approach.phase_index for approach in plan.group.approaches}
+        if plan.vehicle_phases - monitored:
+            not_monitored.append(plan.group.group_id)
+        for approach in plan.group.approaches:
+            capacity_veh = approach.capacity_veh(scenario.queue.vehicle_spacing_m)
+            if capacity_veh < threshold_veh:
+                short.append(f"{approach.approach_id} ({capacity_veh})")
+    if not_monitored:
+        logger.warning("S2 cannot grant priority at %s: queues are not monitored", not_monitored)
+    if short:
+        logger.warning(
+            "S2 queue threshold of %g veh lowered to what the detector holds at: %s",
+            threshold_veh,
+            ", ".join(short),
+        )
+    if not has_timetable:
         logger.warning("S2 cannot grant priority: no reference timetable, bus delay is unknown")
 
 
 def prepare_detectors(
-    network: NetworkConfig, scenario: ScenarioConfig, out_dir: Path
-) -> tuple[list[str], list[Path]]:
-    """Write the queue detector file for the network's approaches into the run folder.
+    detectors: Sequence[QueueDetector], scenario: ScenarioConfig, out_dir: Path
+) -> list[Path]:
+    """Write the queue detector file into the run folder.
 
     Returns:
-        Detector IDs and the additional files to load (both empty without approaches).
+        The additional files to load (none without detectors).
     """
-    if not network.approaches:
-        return [], []
-    (net_file,) = sumocfg_files(network.sumocfg, "net-file")
+    if not detectors:
+        return []
     detector_file = out_dir / DETECTORS_ADDITIONAL_FILE
-    detector_ids = write_detector_file(
+    write_detector_file(
         detector_file,
-        network.approaches,
-        net_file=net_file,
+        detectors,
         queue=scenario.queue,
         output_file=out_dir.resolve() / DETECTORS_OUTPUT_FILE,
     )
-    return detector_ids, [detector_file.resolve()]
+    return [detector_file.resolve()]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

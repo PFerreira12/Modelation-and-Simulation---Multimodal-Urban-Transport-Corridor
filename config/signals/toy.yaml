@@ -1,0 +1,73 @@
+# Signal groups of the toy corridor: each intersection has a single light, so one light per group.
+# min_green_s lists the phases that may be changed and the pedestrian minimum green of each (s).
+# The toy has no pedestrians, so only the vehicle minimum of config/scenarios.yaml applies.
+# approaches: where queues are measured; phase 0 = main street, phase 2 = cross street. One detector
+# per lane, 80 m long: that keeps them clear of the bus stops, so a dwelling bus is never counted as
+# a queue (own assumption, development value).
+groups:
+  - id: J1
+    min_green_s: {0: 0, 2: 0}
+    lights: [{id: J1}]
+    approaches:
+      - id: J1_EB
+        phase: 0
+        detectors:
+          - {start_m: 112.8, length_m: 80, lanes: [W_J1_0]}
+          - {start_m: 112.8, length_m: 80, lanes: [W_J1_1]}
+      - id: J1_WB
+        phase: 0
+        detectors:
+          - {start_m: 105.6, length_m: 80, lanes: [J2_J1_0]}
+          - {start_m: 105.6, length_m: 80, lanes: [J2_J1_1]}
+      - id: J1_SB
+        phase: 2
+        detectors:
+          - {start_m: 59.6, length_m: 80, lanes: [N1_J1_0]}
+      - id: J1_NB
+        phase: 2
+        detectors:
+          - {start_m: 59.6, length_m: 80, lanes: [S1_J1_0]}
+  - id: J2
+    min_green_s: {0: 0, 2: 0}
+    lights: [{id: J2}]
+    approaches:
+      - id: J2_EB
+        phase: 0
+        detectors:
+          - {start_m: 105.6, length_m: 80, lanes: [J1_J2_0]}
+          - {start_m: 105.6, length_m: 80, lanes: [J1_J2_1]}
+      - id: J2_WB
+        phase: 0
+        detectors:
+          - {start_m: 105.6, length_m: 80, lanes: [J3_J2_0]}
+          - {start_m: 105.6, length_m: 80, lanes: [J3_J2_1]}
+      - id: J2_SB
+        phase: 2
+        detectors:
+          - {start_m: 59.6, length_m: 80, lanes: [N2_J2_0]}
+      - id: J2_NB
+        phase: 2
+        detectors:
+          - {start_m: 59.6, length_m: 80, lanes: [S2_J2_0]}
+  - id: J3
+    min_green_s: {0: 0, 2: 0}
+    lights: [{id: J3}]
+    approaches:
+      - id: J3_EB
+        phase: 0
+        detectors:
+          - {start_m: 105.6, length_m: 80, lanes: [J2_J3_0]}
+          - {start_m: 105.6, length_m: 80, lanes: [J2_J3_1]}
+      - id: J3_WB
+        phase: 0
+        detectors:
+          - {start_m: 112.8, length_m: 80, lanes: [E_J3_0]}
+          - {start_m: 112.8, length_m: 80, lanes: [E_J3_1]}
+      - id: J3_SB
+        phase: 2
+        detectors:
+          - {start_m: 59.6, length_m: 80, lanes: [N3_J3_0]}
+      - id: J3_NB
+        phase: 2
+        detectors:
+          - {start_m: 59.6, length_m: 80, lanes: [S3_J3_0]}

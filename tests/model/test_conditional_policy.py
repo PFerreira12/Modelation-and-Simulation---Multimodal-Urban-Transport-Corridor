@@ -9,68 +9,93 @@ import pytest
 from src.model.config import ConditionalParams, DetectionParams
 from src.model.policies.conditional import (
     ConditionalBusPriorityPolicy,
-    conditions_met,
-    longest_cross_queue_veh,
+    bus_qualifies,
+    opposing_queues_ok,
+    queue_too_long,
 )
 from src.model.types import (
-    ApproachRole,
     ApproachState,
-    BusPosition,
+    BusApproach,
     BusState,
     LineType,
-    SignalState,
+    PriorityRequest,
     Snapshot,
 )
 
+MAIN, SIDE = 0, 3
 DETECTION = DetectionParams(detection_eta_s=20.0, v_min_mps=1.0, clearance_margin_s=2.0)
 CONDITIONS = ConditionalParams(
-    delay_threshold_s=60.0, queue_threshold_veh=10, load_threshold_pax=None
+    delay_threshold_s=60.0, queue_threshold_veh=8, load_threshold_pax=None
 )
+REQUEST = PriorityRequest("J1", "b1", MAIN, eta_s=10.0, clear_time_s=12.0)
 
 
 def _bus(delay_s: float | None, load_pax: int | None = 40, bus_id: str = "b1") -> BusState:
-    position = BusPosition(bus_id, 10.0, False, "J1", 0, 100.0, "r")  # ETA 10 s, red: early green
-    return BusState(bus_id, "L1", LineType.BUS, delay_s, load_pax, position)
+    approach = BusApproach("J1", phase_index=MAIN, stop_line_m=100.0, clear_m=100.0)  # ETA 10 s
+    return BusState(bus_id, "L1", LineType.BUS, delay_s, load_pax, 10.0, approach)
 
 
-def _snapshot(*buses: BusState, cross_queue: int = 3) -> Snapshot:
+def _approach(name: str, phase: int, queue: int, capacity: int = 20) -> ApproachState:
+    return ApproachState(name, "J1", phase, queue_veh=queue, capacity_veh=capacity)
+
+
+def _snapshot(*buses: BusState, side_queue: int = 3) -> Snapshot:
     return Snapshot(
         time_s=0.0,
         buses=buses,
         approaches=(
-            ApproachState("J1_EB", "J1", ApproachRole.MAIN, 25),  # main queues never count
-            ApproachState("J1_SB", "J1", ApproachRole.CROSS, cross_queue),
-            ApproachState("J1_NB", "J1", ApproachRole.CROSS, 1),
+            _approach("J1_main_1", MAIN, 25),  # the bus's own street never counts against it
+            _approach("J1_side_1", SIDE, side_queue),
+            _approach("J1_side_2", SIDE, 1),
         ),
-        signals={"J1": SignalState("J1", 2, 20.0, 22.0)},
+        vehicle_phases={"J1": frozenset({MAIN, SIDE})},
     )
 
 
-def test_longest_cross_queue_ignores_main_approaches() -> None:
-    assert longest_cross_queue_veh(_snapshot(cross_queue=7)) == {"J1": 7}
-
-
 @pytest.mark.parametrize(
-    "delay_s, cross_queue, expected",
+    "queue, capacity, expected",
     [
-        (90.0, 3, True),  # late and cross street fine
-        (30.0, 3, False),  # on time enough
-        (60.0, 3, False),  # threshold is strict: delay must exceed it
-        (90.0, 10, False),  # cross street congested (strict: queue must be below)
-        (None, 3, False),  # delay unknown (no timetable)
-        (90.0, None, False),  # no cross street monitored at this light
+        (7, 20, False),
+        (8, 20, True),  # strict: the queue must be below the threshold
+        (6, 7, False),
+        (7, 7, True),  # short detector: full means too long, although 7 is below the threshold
     ],
 )
-def test_delay_and_cross_queue_conditions(
-    delay_s: float | None, cross_queue: int | None, expected: bool
+def test_queue_is_too_long_from_the_threshold_or_when_the_detector_is_full(
+    queue: int, capacity: int, expected: bool
 ) -> None:
-    assert conditions_met(_bus(delay_s), cross_queue, CONDITIONS) is expected
+    assert queue_too_long(_approach("A", SIDE, queue, capacity), queue_threshold_veh=8) is expected
+
+
+@pytest.mark.parametrize("side_queue, expected", [(7, True), (8, False)])
+def test_only_queues_of_the_other_phases_count(side_queue: int, expected: bool) -> None:
+    assert opposing_queues_ok(REQUEST, _snapshot(side_queue=side_queue), 8) is expected
+
+
+def test_a_side_street_bus_is_checked_against_the_main_street() -> None:
+    from_side = PriorityRequest("J1", "b1", SIDE, eta_s=10.0, clear_time_s=12.0)
+    assert opposing_queues_ok(from_side, _snapshot(side_queue=0), 8) is False  # main queues 25
+
+
+def test_a_phase_with_vehicles_but_no_detector_never_grants_priority() -> None:
+    not_monitored = Snapshot(0.0, vehicle_phases={"J1": frozenset({MAIN, SIDE})})
+    assert opposing_queues_ok(REQUEST, not_monitored, 8) is False
+
+
+def test_at_a_mid_block_crossing_there_is_no_queue_to_check() -> None:
+    crossing = Snapshot(0.0, vehicle_phases={"J1": frozenset({MAIN})})
+    assert opposing_queues_ok(REQUEST, crossing, 8) is True
+
+
+@pytest.mark.parametrize("delay_s, expected", [(90.0, True), (60.0, False), (None, False)])
+def test_the_bus_must_be_later_than_the_threshold(delay_s: float | None, expected: bool) -> None:
+    assert bus_qualifies(_bus(delay_s), CONDITIONS) is expected
 
 
 @pytest.mark.parametrize("load_pax, expected", [(50, True), (30, False), (None, False)])
 def test_optional_load_condition(load_pax: int | None, expected: bool) -> None:
-    with_load = ConditionalParams(60.0, 10, load_threshold_pax=40)
-    assert conditions_met(_bus(90.0, load_pax=load_pax), 3, with_load) is expected
+    with_load = ConditionalParams(60.0, 8, load_threshold_pax=40)
+    assert bus_qualifies(_bus(90.0, load_pax=load_pax), with_load) is expected
 
 
 def test_policy_keeps_only_requests_that_meet_the_conditions() -> None:
@@ -79,11 +104,11 @@ def test_policy_keeps_only_requests_that_meet_the_conditions() -> None:
     assert request.bus_id == "late"
 
 
-def test_policy_drops_every_request_when_the_cross_street_is_congested() -> None:
-    snapshot = _snapshot(_bus(90.0), cross_queue=12)
+def test_policy_drops_every_request_when_the_side_street_is_congested() -> None:
+    snapshot = _snapshot(_bus(90.0), side_queue=12)
     assert ConditionalBusPriorityPolicy(DETECTION, CONDITIONS).decide(snapshot) == []
 
 
 def test_infinite_delay_threshold_never_requests() -> None:
-    never = ConditionalParams(math.inf, 10, None)
+    never = ConditionalParams(math.inf, 8, None)
     assert ConditionalBusPriorityPolicy(DETECTION, never).decide(_snapshot(_bus(1e6))) == []

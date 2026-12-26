@@ -21,6 +21,6 @@ class Policy(Protocol):
             snapshot: Frozen state of the corridor at this step.
 
         Returns:
-            Requests for the traffic-light controllers; empty if no priority is wanted.
+            At most one request per signal group; empty if no priority is wanted.
         """
         ...

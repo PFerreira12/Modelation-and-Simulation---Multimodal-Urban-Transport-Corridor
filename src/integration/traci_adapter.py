@@ -1,7 +1,9 @@
 """Bridge between the Mesa model and a running SUMO simulation.
 
-This is the only module of the Mesa layer that talks to TraCI. It reuses the lazy TraCI import
-of ``sumo_interface`` so that code without SUMO installed can still be imported and tested.
+This is the only module of the Mesa layer that talks to SUMO. Two backends with the same API are
+supported: ``traci`` (SUMO in its own process, commands over a socket) and ``libsumo`` (SUMO inside
+the Python process, faster). Both are imported only when a run starts, so code without SUMO
+installed can still be imported and tested.
 
 Timing convention: ``observe()`` returns the state after SUMO executed the step that ended at
 the current time ``t``. Commands applied before ``advance(t + dt)`` take effect during that next
@@ -13,7 +15,8 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Collection, Sequence
-from types import TracebackType
+from importlib import import_module
+from types import ModuleType, TracebackType
 
 from src.integration.sumo_interface import _get_traci
 from src.model.types import (
@@ -25,6 +28,7 @@ from src.model.types import (
     SignalState,
     StopArrival,
     StopDeparture,
+    UpcomingLight,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,10 +37,22 @@ logger = logging.getLogger(__name__)
 _STOPS_LOOKAHEAD = 2
 
 
-class TraciAdapter:
-    """Start, observe, advance and close one SUMO simulation through TraCI.
+def _load_backend(name: str) -> ModuleType:
+    if name == "traci":
+        return _get_traci()
+    try:
+        return import_module(name)
+    except ImportError as exc:
+        raise RuntimeError(
+            f"SUMO backend {name!r} is not installed. Update the environment with "
+            "`conda env update -f environment.yml`, or use the 'traci' backend."
+        ) from exc
 
-    Use it as a context manager so that the TraCI connection is always closed::
+
+class TraciAdapter:
+    """Start, observe, advance and close one SUMO simulation.
+
+    Use it as a context manager so that the simulation is always closed::
 
         with TraciAdapter(command, bus_vtypes={"bus"}) as adapter:
             ...
@@ -45,7 +61,8 @@ class TraciAdapter:
         command: Full SUMO command line (binary first), as built by ``build_sumo_command``.
         bus_vtypes: SUMO vehicle type IDs that are reported as buses.
         detector_ids: Lane-area detectors whose jam length is read every step.
-        controlled_tls: Traffic lights whose state is read and which commands may change.
+        observed_tls: Traffic lights whose state is read every step.
+        backend: ``"traci"`` or ``"libsumo"``.
     """
 
     def __init__(
@@ -54,12 +71,14 @@ class TraciAdapter:
         *,
         bus_vtypes: Collection[str],
         detector_ids: Sequence[str] = (),
-        controlled_tls: Sequence[str] = (),
+        observed_tls: Sequence[str] = (),
+        backend: str = "traci",
     ) -> None:
         self._command = list(command)
         self._bus_vtypes = frozenset(bus_vtypes)
         self._detector_ids = tuple(detector_ids)
-        self._controlled_tls = tuple(controlled_tls)
+        self._observed_tls = tuple(observed_tls)
+        self._traci = _load_backend(backend)
         self._buses_in_network: dict[str, None] = {}  # insertion-ordered set
         self._current_stop: dict[str, str] = {}  # bus ID -> bus stop it is dwelling at
         self._previous_time_s = 0.0
@@ -78,22 +97,23 @@ class TraciAdapter:
         self.close()
 
     def start(self) -> None:
-        """Launch SUMO and open the TraCI connection."""
+        """Launch SUMO and connect to it."""
         logger.info("Starting SUMO: %s", " ".join(self._command))
-        _get_traci().start(self._command)
+        self._traci.start(self._command)
         self._running = True
 
     def observe(self) -> Observation:
         """Read the current simulation state, the bus events of the last step and the queues.
 
         Stop times are SUMO's own records (``StopData.arrival`` / ``StopData.depart``). Queues
-        are ``lanearea.getJamLengthVehicle``: vehicles in the jam, which per interval matches
-        ``maxJamLengthInVehicles`` of the detector output (checked on 2026-11-10).
+        are ``lanearea.getJamLengthVehicle``: all vehicles standing in a jam on the detector. Added
+        up over an interval they equal ``jamLengthInVehiclesSum`` of the detector output (checked
+        by ``tests/integration/test_queues.py``).
 
         Returns:
             The observation at the current simulation time.
         """
-        traci = _get_traci()
+        traci = self._traci
         simulation = traci.simulation
         time_s = float(simulation.getTime())
         departed = tuple(
@@ -122,18 +142,21 @@ class TraciAdapter:
                 for detector_id in self._detector_ids
             },
             bus_positions=tuple(self._bus_position(bus_id) for bus_id in self._buses_in_network),
-            signals=tuple(self._signal_state(tls_id) for tls_id in self._controlled_tls),
+            signals=tuple(self.signal_states(self._observed_tls)),
         )
 
-    def signal_programs(self) -> dict[str, tuple[SignalPhase, ...]]:
-        """Return the running program of every controlled light, read from SUMO.
+    def signal_programs(self, tls_ids: Collection[str]) -> dict[str, tuple[SignalPhase, ...]]:
+        """Return the running program of some traffic lights, read from SUMO.
+
+        Args:
+            tls_ids: SUMO traffic light IDs.
 
         Returns:
             Phases (state string and duration) per traffic light ID.
         """
-        trafficlight = _get_traci().trafficlight
+        trafficlight = self._traci.trafficlight
         programs = {}
-        for tls_id in self._controlled_tls:
+        for tls_id in tls_ids:
             program_id = trafficlight.getProgram(tls_id)
             (logic,) = [
                 logic
@@ -146,13 +169,34 @@ class TraciAdapter:
             )
         return programs
 
+    def signal_states(self, tls_ids: Collection[str]) -> list[SignalState]:
+        """Return the current phase of some traffic lights, in the given order.
+
+        Args:
+            tls_ids: SUMO traffic light IDs.
+
+        Returns:
+            One state per light.
+        """
+        trafficlight = self._traci.trafficlight
+        time_s = self._traci.simulation.getTime()
+        return [
+            SignalState(
+                tls_id=tls_id,
+                phase_index=int(trafficlight.getPhase(tls_id)),
+                spent_s=float(trafficlight.getSpentDuration(tls_id)),
+                remaining_s=float(trafficlight.getNextSwitch(tls_id)) - time_s,
+            )
+            for tls_id in tls_ids
+        ]
+
     def apply(self, commands: Sequence[SignalCommand]) -> None:
         """Set the remaining duration of the current phase, as decided by the controllers.
 
         Args:
             commands: Signal commands of this step.
         """
-        trafficlight = _get_traci().trafficlight
+        trafficlight = self._traci.trafficlight
         for command in commands:
             trafficlight.setPhaseDuration(command.tls_id, command.remaining_s)
 
@@ -162,41 +206,36 @@ class TraciAdapter:
         Args:
             target_time_s: Absolute simulation time to reach (s).
         """
-        _get_traci().simulationStep(target_time_s)
+        self._traci.simulationStep(target_time_s)
 
     def sumo_version(self) -> str:
         """Return the version string reported by the running SUMO, for example ``"SUMO 1.28.0"``."""
-        return str(_get_traci().getVersion()[1])
+        return str(self._traci.getVersion()[1])
 
     def _is_bus(self, vehicle_id: str) -> bool:
-        return _get_traci().vehicle.getTypeID(vehicle_id) in self._bus_vtypes
+        return self._traci.vehicle.getTypeID(vehicle_id) in self._bus_vtypes
 
     def _bus_position(self, bus_id: str) -> BusPosition:
-        vehicle = _get_traci().vehicle
-        speed_mps = float(vehicle.getSpeed(bus_id))
-        at_stop = bool(vehicle.isAtBusStop(bus_id))
-        for tls_id, link_index, distance_m, link_state in vehicle.getNextTLS(bus_id):
-            if tls_id in self._controlled_tls:
-                return BusPosition(
-                    bus_id,
-                    speed_mps,
-                    at_stop,
-                    tls_id,
-                    link_index,
-                    float(distance_m),
-                    link_state,
-                    stop_before_tls=self._distance_to_next_stop_m(bus_id) < distance_m,
-                )
-        return BusPosition(bus_id, speed_mps, at_stop)
+        vehicle = self._traci.vehicle
+        return BusPosition(
+            bus_id=bus_id,
+            speed_mps=float(vehicle.getSpeed(bus_id)),
+            lights=tuple(
+                UpcomingLight(tls_id, int(link_index), float(distance_m))
+                for tls_id, link_index, distance_m, _ in vehicle.getNextTLS(bus_id)
+            ),
+            distance_to_stop_m=(
+                0.0 if vehicle.isAtBusStop(bus_id) else self._distance_to_next_stop_m(bus_id)
+            ),
+        )
 
-    @staticmethod
-    def _distance_to_next_stop_m(bus_id: str) -> float:
+    def _distance_to_next_stop_m(self, bus_id: str) -> float:
         """Driving distance to the end of the bus's next bus stop (infinite if there is none).
 
         Route waypoints without a lane (``ptlines2flows`` "jump" stops over gaps in a line's
         route) are not bus stops and are skipped.
         """
-        traci = _get_traci()
+        traci = self._traci
         for stop in traci.vehicle.getStops(bus_id, _STOPS_LOOKAHEAD):
             if not stop.lane:
                 continue
@@ -206,20 +245,8 @@ class TraciAdapter:
             return distance_m if distance_m >= 0 else math.inf  # negative = not ahead on route
         return math.inf
 
-    @staticmethod
-    def _signal_state(tls_id: str) -> SignalState:
-        traci = _get_traci()
-        trafficlight = traci.trafficlight
-        return SignalState(
-            tls_id=tls_id,
-            phase_index=int(trafficlight.getPhase(tls_id)),
-            spent_s=float(trafficlight.getSpentDuration(tls_id)),
-            remaining_s=float(trafficlight.getNextSwitch(tls_id)) - traci.simulation.getTime(),
-        )
-
-    @staticmethod
-    def _departed_bus(vehicle_id: str) -> DepartedBus:
-        vehicle = _get_traci().vehicle
+    def _departed_bus(self, vehicle_id: str) -> DepartedBus:
+        vehicle = self._traci.vehicle
         return DepartedBus(
             bus_id=vehicle_id,
             vtype=vehicle.getTypeID(vehicle_id),
@@ -234,7 +261,7 @@ class TraciAdapter:
         for vehicle_id in vehicle_ids:
             if vehicle_id not in self._buses_in_network or vehicle_id in gone:
                 continue
-            current = _get_traci().vehicle.getStops(vehicle_id, 1)[0]  # the stop being served
+            current = self._traci.vehicle.getStops(vehicle_id, 1)[0]  # the stop being served
             if current.stoppingPlaceID:
                 self._current_stop[vehicle_id] = current.stoppingPlaceID
                 arrivals.append(
@@ -258,15 +285,15 @@ class TraciAdapter:
             if vehicle_id in gone:
                 departure_s = self._previous_time_s
             else:
-                departure_s = float(_get_traci().vehicle.getStops(vehicle_id, -1)[-1].depart)
+                departure_s = float(self._traci.vehicle.getStops(vehicle_id, -1)[-1].depart)
             departures.append(StopDeparture(vehicle_id, stop_id, departure_s))
         return tuple(departures)
 
     def close(self) -> None:
-        """Close the TraCI connection; SUMO then writes its output files. Safe to call twice."""
+        """End the simulation; SUMO then writes its output files. Safe to call twice."""
         if not self._running:
             return
         try:
-            _get_traci().close()
+            self._traci.close()
         finally:
             self._running = False

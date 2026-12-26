@@ -20,7 +20,8 @@ Units everywhere: seconds (s), metres (m), metres per second (m/s), vehicles (ve
 | `bus_stops.csv` | Mesa | bus stop visit | dwell, schedule delay at stops |
 | `policy_log.csv` | Mesa | controller decision | priority activations, denials and reasons |
 | `run_meta.json` | Mesa | run | parameters, seed, versions: reproducibility |
-| `detectors.add.xml` | Mesa | detector | detector definitions (input to SUMO, kept for traceability) |
+| `signals.xml` | SUMO | signal change of one controlled light | what the lights really did (basis of the safety audit) |
+| `detectors.add.xml`, `signals.add.xml` | Mesa | | what SUMO was asked to record (inputs, kept for traceability) |
 
 ---
 
@@ -56,21 +57,23 @@ Definitions are quoted from the SUMO TripInfo page (checked 2026-11-23):
 
 ### `detectors.xml` (queues)
 
-One `<interval>` per detector and 60 s interval. There is one detector per monitored approach lane, named `e2_<laneID>`, ending at the stop line. The list of approaches (and whether each is `main` corridor or `cross` street) is in `config/networks/<network>.yaml`.
+One `<interval>` per detector and 60 s interval. There is one detector per car lane of every monitored approach. It ends at the stop line and goes up to 150 m upstream, or to the previous signal group if that is closer. The name tells the place: `G17_side_1_lane2` is group G17, side street, first approach, second lane from the right. On the toy corridor it is `J1_EB_lane1`. The layout (lanes, length, phase that serves the approach) is in `config/signals/<network>.yaml`.
 
-**Queue definition (one for the whole project).** A queue is the number of vehicles in the jam on the detector. A vehicle is halting when it is slower than 5 km/h for at least 1 s, and belongs to the jam if it is at most 10 m behind the next halting vehicle. The thresholds are in `config/scenarios.yaml` (`queue:`).
+Detectors of one group can overlap, because one intersection has several lights in a row. **Compare them or take the longest queue; never add them up.** To describe an approach, take its busiest lane, as the policies do.
+
+**Queue definition (one for the whole project).** A queue is the number of vehicles standing in a jam on the detector. A vehicle is halting when it is slower than 5 km/h for at least 1 s, and belongs to a jam if it is at most 10 m behind the next halting vehicle. The queue of an approach is that of its busiest lane. A bus dwelling at a stop on the lane counts as well, because it stands on the lane. The thresholds are in `config/scenarios.yaml` (`queue:`).
 
 | Attribute | Unit | Meaning |
 |---|---|---|
-| `id` | | Detector ID `e2_<laneID>`. |
+| `id` | | Detector ID, for example `G17_side_1_lane2`. |
 | `begin`, `end` | s | Interval. |
-| `maxJamLengthInVehicles` | veh | "The length of the longest jam recognized during the interval duration", in vehicles: **maximum queue** in the interval. Per interval it equals the maximum of the live readings the S2 policy uses (checked by `tests/integration/test_queues.py`). |
-| `jamLengthInVehiclesSum` | veh | "The sum of all lengths of all jams recognized during the interval", in vehicles: basis for **cumulative queueing**. |
+| `maxJamLengthInVehicles` | veh | "The length of the longest jam recognized during the interval duration", in vehicles: **maximum queue** in the interval. If two separate jams stand on one detector (for example a bus at a stop behind the queue at the light), only the longer one counts here. |
+| `jamLengthInVehiclesSum` | veh | "The sum of all lengths of all jams recognized during the interval", in vehicles, added over the simulation steps: basis for **cumulative queueing**. Divided by the number of steps in the interval (120 for 60 s at 0.5 s) it is the **mean queue**. It equals the live readings used by the S2 policy, added up (checked by `tests/integration/test_queues.py`). |
 | `maxJamLengthInMeters`, `jamLengthInMetersSum` | m | The same in metres; "this includes the gaps between jammed vehicles". |
 | `meanHaltingDuration` | s | "The mean halting duration of vehicles that entered the area and are still inside or have left the area within the reported interval." |
 | `startedHalts` | | "The number of started halts" in the interval. |
 
-Quotes are from the SUMO E2 documentation (checked 2026-11-10). For any other attribute (for example the `mean...` variants), read its definition on that page before using it. To get a **mean queue** over time without relying on an unverified attribute, a time-weighted queue series can be logged by Mesa on request.
+Quotes are from the SUMO E2 documentation (checked 2026-11-10). For any other attribute (for example the `mean...` variants), read its definition on that page before using it.
 
 ### `statistics.xml`
 
@@ -148,26 +151,26 @@ One row each time a traffic-light controller's decision **changes**, not one per
 | Column | Unit | Meaning |
 |---|---|---|
 | `time_s` | s | Time of the decision. |
-| `tls_id` | | Traffic light. |
-| `event` | | `granted`: priority given as requested. `clipped`: given, but less than requested (a safety limit applied). `denied`: refused. `ended`: the priority finished (bus passed, or phase over). `recovery`: the light was shifted back towards its original schedule after earlier priorities (no bus columns). |
+| `group_id` | | Signal group: the lights of one intersection, which always switch together (for example `G17`). Defined in `config/signals/<network>.yaml`. |
+| `event` | | `granted`: priority given as requested. `clipped`: early green given, but the conflicting green first had to reach its minimum. `denied`: refused. `ended`: the priority finished (bus passed, or phase over). `recovery`: the group was shifted back towards its original schedule after earlier priorities (no bus columns). |
 | `bus_id`, `line_type` | | The bus concerned (empty for `recovery`). |
 | `request_kind` | | `extend_green` (bus approach green but ending too early) or `early_green` (bus approach red: shorten the conflicting green). Empty for `ended` / `recovery`. |
 | `schedule_delay_s` | s | Bus delay at its last checkpoint when the decision was taken; empty if unknown (before the first stop, or no reference timetable). |
 | `load_pax` | pax | Bus load. |
 | `eta_s` | s | Estimated time of the bus to the stop line. |
-| `phase_index` | | Current phase of the light. |
+| `phase_index` | | Current phase of the group. |
 | `remaining_before_s`, `remaining_after_s` | s | Remaining time of the current phase before and after the decision. |
 | `extension_s` | s | `remaining_after_s - remaining_before_s`: green added (+) or removed (-). |
-| `reason` | | For `clipped` / `denied`: `max_extension`, `max_cross_red`, `min_green`, `lockout`, `busy` (another bus is being served), `transition` (yellow / all-red is running). For `ended`: `checked_out` or `phase_ended`. For `recovery`: the drift before the correction, e.g. `drift +5.0 s`. |
+| `reason` | | For `clipped`: `min_green`. For `denied`: `too_late` (the longest allowed extension would not get the bus through), `max_cross_red`, `min_green`, `lockout`, `busy` (another bus is being served), `transition` (yellow / all-red is running). For `ended`: `checked_out` or `phase_ended`. For `recovery`: the drift before the correction, e.g. `drift +5.0 s`. |
 
-**Activations** = rows with `event` in `granted`, `clipped`. The same counts per light are in `run_meta.json` (`activations`).
+**Activations** = rows with `event` in `granted`, `clipped`. The same counts per group are in `run_meta.json` (`activations`).
 
 Example:
 
 ```
-time_s,tls_id,event,bus_id,line_type,request_kind,schedule_delay_s,load_pax,eta_s,phase_index,remaining_before_s,remaining_after_s,extension_s,reason
-32.5,J1,granted,bus_L1.0,bus,extend_green,,40,13.828,0,9.5,15.828,6.328,
-46.5,J1,ended,bus_L1.0,bus,,,40,,0,1.828,0.0,-1.828,checked_out
+time_s,group_id,event,bus_id,line_type,request_kind,schedule_delay_s,load_pax,eta_s,phase_index,remaining_before_s,remaining_after_s,extension_s,reason
+32.5,J1,granted,bus_L1.0,bus,extend_green,,40,13.828,0,9.5,16.0,6.5,
+46.5,J1,ended,bus_L1.0,bus,,,40,,0,2.0,0.0,-2.0,checked_out
 ```
 
 ### `run_meta.json`
@@ -179,15 +182,26 @@ Everything needed to reproduce or audit the run:
 | `policy`, `demand`, `seed`, `network` | The run's identity. |
 | `route_file` | Demand file used (identical across policies for the same demand and seed: paired comparison). |
 | `step_length_s`, `end_s` | Simulation step and horizon (s). |
-| `controlled_tls` | Lights the Mesa layer may act on. |
+| `backend` | `traci` or `libsumo` (same results; libsumo is faster). |
+| `controlled_groups` | Signal groups the Mesa layer may act on. |
+| `signal_audit` | Safety check of `signals.xml`, made after the run and independent of the controller. Every value must be 0; otherwise the run ends with an error and must not be used. See below. |
 | `detection`, `safety`, `conditional` | All policy parameters used. |
-| `activations` | Granted priorities per light. |
-| `final_drift_s` | How far each light ended from its original schedule (s); ~0 with cycle recovery. |
+| `activations` | Granted priorities per group. |
+| `final_drift_s` | How far each group is from its original schedule at the end (s, at most half a cycle). Close to 0 with cycle recovery, unless a priority was given shortly before the end. |
 | `buses_unfinished` | Buses still in the network at the horizon (not in `bus_trips.csv`). |
 | `sumo_command` | Exact SUMO command line. |
 | `sumo_version`, `versions` | SUMO, Python, Mesa, TraCI and sumolib versions. |
 | `git` | Commit hash and whether the working tree had uncommitted changes. |
 | `started_utc`, `wall_time_s` | When the run started and how long it took (s). |
+
+**Signal audit** (`signal_audit`):
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `main_side_green_s` | s | Time with main-street and side-street vehicle greens on together in one group. |
+| `car_pedestrian_green_s` | s | Time with a pedestrian crossing green together with the vehicle phase that conflicts with it. |
+| `short_pedestrian_greens` | | Pedestrian greens shorter than the minimum of that group. |
+| `short_clearances` | | Yellow or all-red intervals shorter than programmed. |
 
 ---
 

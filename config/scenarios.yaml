@@ -5,6 +5,7 @@
 
 simulation:
   sumo_binary: sumo              # headless binary on PATH (installed by eclipse-sumo in the conda env)
+  backend: traci                 # traci, or libsumo: same results, faster, but no sumo-gui
   default_network: toy           # file name in networks_dir, without .yaml
   networks_dir: config/networks
   results_dir: results/raw       # each run writes results_dir/<policy>_<demand>_<seed>/
@@ -14,13 +15,14 @@ simulation:
 demand_levels: [normal, peak]
 
 # Single queue definition for policies (S2) and KPIs: vehicles in the jam on a lane-area (E2)
-# detector. Thresholds = SUMO 1.28 defaults, verified on
+# detector, on the busiest lane of the approach. Detectors are laid out in config/signals/. Thresholds = SUMO 1.28 defaults, verified on
 # https://sumo.dlr.de/docs/Simulation/Output/Lanearea_Detectors_%28E2%29.html (2026-11-10).
 queue:
   detector_period_s: 60          # aggregation interval of detectors.xml (output resolution only)
   halting_speed_mps: 1.3889      # 5 km/h: slower than this counts as halting
   halting_time_s: 1.0            # must be that slow for at least this long
   jam_gap_m: 10.0                # max gap to the next halting vehicle to belong to the jam
+  vehicle_spacing_m: 7.0         # road taken by one queued car: 4.5 m long + 2.5 m gap (vType "car" in gabriel_sumo_osm/boavista.rou.xml). Only used to know how many cars a detector holds
 
 # Priority request detection (S1 and S2). ETA = distance / max(speed, v_min_mps).
 # All values TODO(source): placeholders from claude/PROJECT_GUIDE.md section 9.5, to be justified.
@@ -29,20 +31,21 @@ detection:
   v_min_mps: 1.0                 # speed floor for the ETA of a slow or stopped bus
   clearance_margin_s: 2.0        # extra green after the ETA so the bus clears the stop line
 
-# Safety envelope enforced by every traffic-light controller. All values TODO(source).
+# Safety envelope enforced by every signal-group controller. Pedestrian minimum greens are not here:
+# they come from config/signals/<network>.yaml and always apply on top of min_green_s.
 safety:
-  min_green_s: 10                # early green never cuts a green phase below this
-  max_extension_s: 10            # longest single green extension
-  max_cross_red_s: 90            # an extension may not keep another green phase waiting longer
-  lockout_s: 60                  # no new priority at the same light within this time
+  min_green_s: 8                 # shortest vehicle green. Source: real Porto plan, Vilarinho et al. 2017 (gabriel_sumo_osm/REPORT.md [6])
+  max_extension_s: 10            # longest single green extension. Source: AC Transit, Oakland (TSP Handbook 2005, p. 101); Vancouver uses 12-15 s (p. 145)
+  max_cross_red_s: 90            # longest red an extension may cause, yellow and all-red included. Assumption: one cycle
+  lockout_s: 90                  # no new priority at the same group within this time. One cycle: recovery takes 1-2 cycles (TSP Handbook 2005, p. 22)
   # After a priority, compensate in the following green phases (within the limits above) so the
-  # light returns to its original schedule and stays coordinated with its neighbours.
+  # group returns to its original schedule and stays coordinated with its neighbours.
   # Own modelling choice (André, 2026-11-10); switch off for the sensitivity analysis.
   cycle_recovery: true
 
-# S2 conditional priority: an S1 request is kept only if the bus is late AND the cross street is not
-# congested (proposal, section 5). All values TODO(source); explored in the sensitivity analysis.
+# S2 conditional priority: an S1 request is kept only if the bus is late AND the queues that would
+# have to wait are acceptable (proposal, section 5). Explored in the sensitivity analysis.
 conditional:
   delay_threshold_s: 60          # bus schedule delay must exceed this (guide 9.5; sensitivity 0/60/120/180)
-  queue_threshold_veh: 10        # longest cross-street queue at the light must be below this
+  queue_threshold_veh: 8         # queue on the busiest lane of every waiting approach must be below this. Derived: what one lane discharges in the shortest side green (16 s at 1,800 veh/h). Where a detector holds fewer cars, a full detector already counts as too long
   load_threshold_pax: null       # optional extra condition (load above this); null = off

@@ -15,6 +15,7 @@ Event times follow SUMO's convention: an event that happens during the step from
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
@@ -25,13 +26,6 @@ class LineType(Enum):
 
     BUS = "bus"
     METROBUS = "metrobus"
-
-
-class ApproachRole(Enum):
-    """Whether an approach belongs to the bus corridor or to a cross street."""
-
-    MAIN = "main"
-    CROSS = "cross"
 
 
 @dataclass(frozen=True)
@@ -94,9 +88,9 @@ class Observation:
         stop_departures: Buses that ended a stop during the last step.
         arrived_ids: IDs of all vehicles that left the network during the last step.
         jam_veh: Detector ID -> vehicles in the jam on that lane-area detector (veh).
-        bus_positions: Position of every bus in the network relative to its next controlled
-            traffic light.
-        signals: Current phase of every controlled traffic light.
+        bus_positions: Speed, lights ahead and next stop of every bus in the network.
+        signals: Current phase of one light per controlled signal group (all lights of a group
+            switch together).
     """
 
     time_s: float
@@ -110,30 +104,54 @@ class Observation:
 
 
 @dataclass(frozen=True)
+class UpcomingLight:
+    """One traffic light ahead of a bus on its route.
+
+    Attributes:
+        tls_id: SUMO traffic light ID.
+        link_index: Index of the bus's link in that light's state string.
+        distance_m: Distance from the bus to the stop line (m).
+    """
+
+    tls_id: str
+    link_index: int
+    distance_m: float
+
+
+@dataclass(frozen=True)
 class BusPosition:
-    """Where a bus is relative to the next traffic light the Mesa layer controls.
+    """What SUMO reports about one bus in one step.
 
     Attributes:
         bus_id: SUMO vehicle ID.
         speed_mps: Current speed (m/s).
-        at_stop: Whether the bus is dwelling at a bus stop.
-        next_tls_id: Next controlled traffic light on the route, ``None`` if there is none.
-        link_index: Index of the bus's link in that light's state string.
-        distance_to_tls_m: Distance to that light's stop line (m).
-        link_state: Current signal for the bus's link (SUMO letter: ``G``/``g`` green,
-            ``y`` yellow, ``r`` red, ...).
-        stop_before_tls: Whether the bus will serve a stop before reaching that light; priority
-            would then be wasted, because the bus dwells first.
+        lights: Traffic lights ahead on the route, nearest first.
+        distance_to_stop_m: Distance to the end of the next bus stop (m); 0 while dwelling,
+            infinite if no stop is left.
     """
 
     bus_id: str
     speed_mps: float
-    at_stop: bool
-    next_tls_id: str | None = None
-    link_index: int | None = None
-    distance_to_tls_m: float | None = None
-    link_state: str | None = None
-    stop_before_tls: bool = False
+    lights: tuple[UpcomingLight, ...] = ()
+    distance_to_stop_m: float = math.inf
+
+
+@dataclass(frozen=True)
+class BusApproach:
+    """The signal group a bus reaches next without stopping before it.
+
+    Attributes:
+        group_id: Signal group ID.
+        phase_index: Phase that gives green to the bus there.
+        stop_line_m: Distance to the first light of the group that can stop the bus (m).
+        clear_m: Distance to the last consecutive light served by the same phase (m). Once the
+            bus has passed it, it no longer needs that phase.
+    """
+
+    group_id: str
+    phase_index: int
+    stop_line_m: float
+    clear_m: float
 
 
 @dataclass(frozen=True)
@@ -147,19 +165,6 @@ class SignalPhase:
 
     state: str
     duration_s: float
-
-    @property
-    def is_green(self) -> bool:
-        """True for a phase that gives green to some link and holds no yellow.
-
-        Only such phases may be extended or shortened; yellow and all-red phases are never
-        modified, so SUMO's intergreen times always run in full.
-        """
-        return any(letter in "Gg" for letter in self.state) and "y" not in self.state.lower()
-
-    def serves_link(self, link_index: int) -> bool:
-        """True if the link has green in this phase."""
-        return self.state[link_index] in "Gg"
 
 
 @dataclass(frozen=True)
@@ -190,8 +195,9 @@ class BusState:
         schedule_delay_s: Delay against the reference timetable at the last checkpoint (s);
             positive means late. ``None`` if the line has no reference times.
         load_pax: Passengers on board, ``None`` if unknown.
-        position: Latest position relative to the next controlled light, ``None`` before the
-            first observation after insertion.
+        speed_mps: Current speed (m/s).
+        approach: Signal group the bus reaches next, ``None`` if there is none or if the bus
+            will dwell at a stop first (green would then be wasted).
     """
 
     bus_id: str
@@ -199,7 +205,8 @@ class BusState:
     line_type: LineType
     schedule_delay_s: float | None
     load_pax: int | None
-    position: BusPosition | None = None
+    speed_mps: float = 0.0
+    approach: BusApproach | None = None
 
 
 @dataclass(frozen=True)
@@ -207,16 +214,18 @@ class ApproachState:
     """Queue on one monitored approach.
 
     Attributes:
-        approach_id: Approach name from the network config.
-        tls_id: Traffic light the approach leads to.
-        role: Main corridor or cross street.
-        queue_veh: Vehicles in the jam, summed over the approach's lanes (veh).
+        approach_id: Approach name from the signal-group file.
+        group_id: Signal group the approach leads to.
+        phase_index: Phase that gives green to the approach.
+        queue_veh: Vehicles in the jam on the approach's busiest lane (veh).
+        capacity_veh: Vehicles that fit on the approach's shortest detector (veh).
     """
 
     approach_id: str
-    tls_id: str
-    role: ApproachRole
+    group_id: str
+    phase_index: int
     queue_veh: int
+    capacity_veh: int
 
 
 @dataclass(frozen=True)
@@ -227,17 +236,20 @@ class Snapshot:
         time_s: Current simulation time (s).
         buses: Buses currently in the network.
         approaches: Queues on the monitored approaches.
-        signals: Current phase of each controlled traffic light, by ID.
+        signals: Current phase of each controlled signal group, by group ID.
+        vehicle_phases: Phases in which vehicles have green, by group ID. A mid-block crossing
+            has only one; its other green serves pedestrians.
     """
 
     time_s: float
     buses: tuple[BusState, ...] = ()
     approaches: tuple[ApproachState, ...] = ()
     signals: Mapping[str, SignalState] = field(default_factory=dict)
+    vehicle_phases: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 class RequestKind(Enum):
-    """Kind of signal priority a policy can request for a bus."""
+    """Kind of signal priority a controller can give to a bus."""
 
     EXTEND_GREEN = "extend_green"
     EARLY_GREEN = "early_green"
@@ -245,25 +257,25 @@ class RequestKind(Enum):
 
 @dataclass(frozen=True)
 class PriorityRequest:
-    """A policy's request to give priority to one bus at one traffic light.
+    """A policy's request to serve one bus first at one signal group.
 
-    A request is only a wish: the traffic-light controller checks it against the safety
-    envelope and may grant, clip or deny it.
+    A request is only a wish: the group's controller checks it against the safety envelope and
+    may grant, clip or deny it.
 
     Attributes:
-        tls_id: SUMO traffic light ID.
+        group_id: Signal group ID.
         bus_id: SUMO vehicle ID of the bus.
-        kind: Green extension or early green.
-        extension_s: Green time wanted beyond the current end of the phase (s); 0 for early
-            green.
-        eta_s: Estimated time for the bus to reach the stop line (s).
+        phase_index: Phase the bus needs.
+        eta_s: Estimated time for the bus to reach the first stop line (s).
+        clear_time_s: Estimated time until the bus has passed the last light that needs this
+            phase, including the clearance margin (s).
     """
 
-    tls_id: str
+    group_id: str
     bus_id: str
-    kind: RequestKind
-    extension_s: float = 0.0
-    eta_s: float = 0.0
+    phase_index: int
+    eta_s: float
+    clear_time_s: float
 
 
 @dataclass(frozen=True)
@@ -291,23 +303,23 @@ class PolicyEvent(Enum):
 
 @dataclass(frozen=True)
 class PolicyLogRecord:
-    """One row of ``policy_log.csv``: a decision of a traffic-light controller.
+    """One row of ``policy_log.csv``: a decision of a signal-group controller.
 
     A row is written when the decision for a bus changes, not at every step.
 
     Attributes:
         time_s: Simulation time of the decision (s).
-        tls_id: SUMO traffic light ID.
-        event: ``granted``, ``clipped`` (granted with less than requested), ``denied``,
-            ``ended`` (the bus passed the stop line or left), or ``recovery`` (cycle recovery
-            adjusted a green phase; no bus columns).
+        group_id: Signal group ID.
+        event: ``granted``, ``clipped`` (early green stopped by a minimum green), ``denied``,
+            ``ended`` (the bus no longer needs the phase, or the phase is over), or ``recovery``
+            (cycle recovery adjusted a green phase; no bus columns).
         bus_id: SUMO vehicle ID of the bus.
         line_type: ``bus`` or ``metrobus``.
         request_kind: ``extend_green`` or ``early_green``; empty for ``ended``.
         schedule_delay_s: Bus schedule delay at the decision (s), empty if unknown.
         load_pax: Bus load at the decision (pax), empty if unknown.
         eta_s: Estimated time to the stop line (s), empty for ``ended``.
-        phase_index: Current phase index of the light.
+        phase_index: Current phase index of the group.
         remaining_before_s: Remaining phase time before the decision (s).
         remaining_after_s: Remaining phase time after the decision (s).
         extension_s: Green added (positive) or removed (negative) by this decision (s).
@@ -315,7 +327,7 @@ class PolicyLogRecord:
     """
 
     time_s: float
-    tls_id: str
+    group_id: str
     event: str
     bus_id: str
     line_type: str

@@ -8,7 +8,7 @@ import mesa
 
 from src.model.timetable import END_CHECKPOINT, ReferenceTimetable, schedule_delay_s
 from src.model.types import (
-    BusPosition,
+    BusApproach,
     BusState,
     BusTripRecord,
     DepartedBus,
@@ -52,7 +52,8 @@ class BusAgent(mesa.Agent):
         self.entry_time_s = departed.departure_s
         self.planned_departure_s = departed.departure_s - departed.depart_delay_s
         self.schedule_delay_s: float | None = None
-        self.position: BusPosition | None = None
+        self.speed_mps = 0.0
+        self.approach: BusApproach | None = None
         self._timetable = timetable
         self._current_stop: StopArrival | None = None
         self._stops_served = 0
@@ -65,7 +66,8 @@ class BusAgent(mesa.Agent):
             line_type=self.line_type,
             schedule_delay_s=self.schedule_delay_s,
             load_pax=self.load_pax,
-            position=self.position,
+            speed_mps=self.speed_mps,
+            approach=self.approach,
         )
 
     def arrive_at_stop(self, arrival: StopArrival) -> None:

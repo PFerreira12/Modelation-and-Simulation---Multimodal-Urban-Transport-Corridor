@@ -1,84 +1,17 @@
-# Network ID contract: Gabriel's Boavista network (gabriel_sumo_osm/sumo/, build of 2026-10-24).
-#
-# PROVISIONAL - TECHNICAL CHECK ONLY (2026-11-23). Do not report results from this file.
-# Every traffic light in this build controls a single approach (one green phase, e.g. GG 82 s / yy 3 s /
-# rr 5 s); no light controls an avenue-vs-cross-street conflict, so S1/S2 cannot be evaluated here.
-# See claude/NOTE-for-Gabriel-2026-11-23.md. This file is only used to measure runtime and to check the
-# bridge end to end on a real-size network. It will be rewritten when Gabriel delivers joined intersections.
-#
-# controlled_tls: the 53 lights on Avenida da Boavista or on the Rotunda (incoming street name / OSM
-# roundabout), generated from the net with sumolib. approaches: every incoming lane of those lights, role
-# 'main' (there are no cross-street approaches at these lights). Paths are relative to the repository root.
+# Network ID contract: Gabriel's Boavista network (gabriel_sumo_osm/, build of 2026-12-07).
+# Paths are relative to the repository root.
 
 name: boavista
-sumocfg: gabriel_sumo_osm/sumo/boavista.sumocfg
-# Interim demand built by `python -m src.simulation.interim_demand --scale normal=0.6 --scale peak=0.7`
-# (Gabriel's make_routes.py; CAR_SCALE values TODO(source), question Q3). Models 07:45-09:00, not the
-# D1 windows (Normal 13:00-16:00, Peak 16:30-19:30).
-route_file: data/demand/boavista/boavista_{demand}.rou.xml
+sumocfg: gabriel_sumo_osm/boavista.sumocfg
+route_file: gabriel_sumo_osm/boavista.rou.xml   # shipped AM-peak routes, the same for every demand level for now
 step_length_s: 0.5               # as in Gabriel's sumocfg
-end_s: 4500                      # Gabriel's horizon (0-900 s warm-up, 900-4500 s peak hour)
-controlled_tls: ['10832286457', '10832286460', '10832286461', '10832286466', '112675714', '12104678401', '12336208014', '12336214016', '12336214018', '12336214019', '12336214020', '12336223615', '12514870306', '12514870308', '12514870313', '12514870316', '12514870319', '12514870340', '12514870347', '12514870352', '12514870353', '12514870357', '12514870358', '2196607370', '2460613844', '2460613847', '2460613849', '2460613852', '2460613854', '4463858994', '5284452790', '6628663162', '6628663163', '8267894284', '8267894285', '8267907711', '8267907712', '9025059597', '9025059598', '9025065521', '9025065560', '9026838527', '9026838528', '9026838530', '9028882797', '9028882798', '9028882799', '9028882800', '9029306310', '9029306311', '9032808515', '9033242025', '9033242029']
+end_s: 4500                      # 0-900 s warm-up (exclude from results), 900-4500 s = analysis hour
+signals: config/signals/boavista.yaml   # signal groups and queue detectors, generated from the network
+# Groups the Mesa controllers may act on: the ones buses cross. The others run Gabriel's plan untouched.
+controlled_groups: [G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, G22]
 
 buses:
   vtypes:                        # SUMO vType ID -> line type
-    bus: bus                     # MetroBus is not in this network (decision 2026-11-10)
+    bus: bus                     # MetroBus is not in this network
   load_pax:
-    bus: null                    # unknown until Pedro's occupancy analysis (D3)
-  timetable: null                # planned times from Gabriel/Andre pending (D2): S2 cannot trigger
-
-detector_length_m: 50            # provisional; clipped to lane length where lanes are shorter
-approaches:
-  - {id: 10832286457_in, tls: '10832286457', role: main, lanes: ['13854848#2_0', '13854848#2_1']}
-  - {id: 10832286460_in, tls: '10832286460', role: main, lanes: ['608418574#1_0', '608418574#1_1', '608418574#1_2']}
-  - {id: 10832286461_in, tls: '10832286461', role: main, lanes: ['608418574#0_0', '608418574#0_1', '608418574#0_2']}
-  - {id: 10832286466_in, tls: '10832286466', role: main, lanes: ['608418576#1_0', '608418576#1_1', '608418576#1_2']}
-  - {id: 112675714_in, tls: '112675714', role: main, lanes: ['741767467#1_0', '741767467#1_1', '741767467#1_2']}
-  - {id: 12104678401_in, tls: '12104678401', role: main, lanes: ['1164709462#0_0', '1164709462#0_1', '1164709462#0_2']}
-  - {id: 12336208014_in, tls: '12336208014', role: main, lanes: ['1338168629#1_0', '1338168629#1_1']}
-  - {id: 12336214016_in, tls: '12336214016', role: main, lanes: ['1338168629#0_0', '1338168629#0_1']}
-  - {id: 12336214018_in, tls: '12336214018', role: main, lanes: ['1338168786#1_0', '1338168786#1_1']}
-  - {id: 12336214019_in, tls: '12336214019', role: main, lanes: ['1314938959#0_0', '1314938959#0_1', '1314938959#0_2']}
-  - {id: 12336214020_in, tls: '12336214020', role: main, lanes: ['1314938962#0_0', '1314938962#0_1', '1314938962#0_2']}
-  - {id: 12336223615_in, tls: '12336223615', role: main, lanes: ['1338168786#0_0', '1338168786#0_1']}
-  - {id: 12514870306_in, tls: '12514870306', role: main, lanes: ['734269564#0_0', '734269564#0_1', '734269564#0_2']}
-  - {id: 12514870308_in, tls: '12514870308', role: main, lanes: ['608418573#0_0', '608418573#0_1', '608418573#0_2']}
-  - {id: 12514870313_in, tls: '12514870313', role: main, lanes: ['741767467#0_0', '741767467#0_1', '741767467#0_2']}
-  - {id: 12514870316_in, tls: '12514870316', role: main, lanes: ['13854847#0_0', '13854847#0_1']}
-  - {id: 12514870319_in, tls: '12514870319', role: main, lanes: ['13854848#0_0', '13854848#0_1']}
-  - {id: 12514870340_in, tls: '12514870340', role: main, lanes: ['705491647#1_0', '705491647#1_1']}
-  - {id: 12514870347_in, tls: '12514870347', role: main, lanes: ['1184878069#0_0', '1184878069#0_1']}
-  - {id: 12514870352_in, tls: '12514870352', role: main, lanes: ['1323840157#2_0', '1323840157#2_1']}
-  - {id: 12514870353_in, tls: '12514870353', role: main, lanes: ['224647868#0_0', '224647868#0_1']}
-  - {id: 12514870357_in, tls: '12514870357', role: main, lanes: ['1352740784#0_0', '1352740784#0_1']}
-  - {id: 12514870358_in, tls: '12514870358', role: main, lanes: ['1391835488#0_0', '1391835488#0_1']}
-  - {id: 2196607370_in, tls: '2196607370', role: main, lanes: ['608418573#1_0', '608418573#1_1', '608418573#1_2']}
-  - {id: 2460613844_in, tls: '2460613844', role: main, lanes: ['13854847#1_0', '13854847#1_1']}
-  - {id: 2460613847_in, tls: '2460613847', role: main, lanes: ['1164709462#1_0', '1164709462#1_1', '1164709462#1_2']}
-  - {id: 2460613849_in, tls: '2460613849', role: main, lanes: ['13854848#1_0', '13854848#1_1']}
-  - {id: 2460613852_in, tls: '2460613852', role: main, lanes: ['608418576#0_0', '608418576#0_1', '608418576#0_2']}
-  - {id: 2460613854_in, tls: '2460613854', role: main, lanes: ['608418578#0_0', '608418578#0_1', '608418578#0_2']}
-  - {id: 4463858994_in, tls: '4463858994', role: main, lanes: ['608418580#0_0', '608418580#0_1']}
-  - {id: 5284452790_in, tls: '5284452790', role: main, lanes: ['224647868#2_0', '224647868#2_1']}
-  - {id: 6628663162_in, tls: '6628663162', role: main, lanes: ['1314938959#1_0', '1314938959#1_1', '1314938959#1_2']}
-  - {id: 6628663163_in, tls: '6628663163', role: main, lanes: ['1314938962#1_0', '1314938962#1_1', '1314938962#1_2']}
-  - {id: 8267894284_in, tls: '8267894284', role: main, lanes: ['705491645#1_0', '705491645#1_1']}
-  - {id: 8267894285_in, tls: '8267894285', role: main, lanes: ['1184878069#1_0', '1184878069#1_1']}
-  - {id: 8267907711_in, tls: '8267907711', role: main, lanes: ['705491647#0_0', '705491647#0_1']}
-  - {id: 8267907712_in, tls: '8267907712', role: main, lanes: ['975255152#0_0', '975255152#0_1']}
-  - {id: 9025059597_in, tls: '9025059597', role: main, lanes: ['1352740784#1_0', '1352740784#1_1']}
-  - {id: 9025059598_in, tls: '9025059598', role: main, lanes: ['1391835488#1_0', '1391835488#1_1']}
-  - {id: 9025065521_in, tls: '9025065521', role: main, lanes: ['1184878070_0', '1184878070_1']}
-  - {id: 9025065560_in, tls: '9025065560', role: main, lanes: ['1323840157#0_0', '1323840157#0_1']}
-  - {id: 9026838527_in, tls: '9026838527', role: main, lanes: ['1323840157#3_0', '1323840157#3_1']}
-  - {id: 9026838528_in, tls: '9026838528', role: main, lanes: ['224647868#1_0', '224647868#1_1']}
-  - {id: 9026838530_in, tls: '9026838530', role: main, lanes: ['173372580#0_0']}
-  - {id: 9028882797_in, tls: '9028882797', role: main, lanes: ['975674101#0_0', '975674101#0_1']}
-  - {id: 9028882798_in, tls: '9028882798', role: main, lanes: ['975674105#1_0', '975674105#1_1']}
-  - {id: 9028882799_in, tls: '9028882799', role: main, lanes: ['1338168631#0_0', '1338168631#0_1']}
-  - {id: 9028882800_in, tls: '9028882800', role: main, lanes: ['975674105#0_0', '975674105#0_1']}
-  - {id: 9029306310_in, tls: '9029306310', role: main, lanes: ['250949165#0_0', '250949165#0_1']}
-  - {id: 9029306311_in, tls: '9029306311', role: main, lanes: ['705491645#0_0', '705491645#0_1']}
-  - {id: 9032808515_in, tls: '9032808515', role: main, lanes: ['1177650957#0_0', '1177650957#0_1', '1177650957#0_2']}
-  - {id: 9033242025_in, tls: '9033242025', role: main, lanes: ['608418575#0_0', '608418575#0_1']}
-  - {id: 9033242029_in, tls: '9033242029', role: main, lanes: ['734269564#1_0', '734269564#1_1', '734269564#1_2']}
+    bus: null

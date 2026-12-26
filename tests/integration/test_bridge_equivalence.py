@@ -8,24 +8,25 @@ fail, the bridge is wrong.
 
 from __future__ import annotations
 
+import dataclasses
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from src.model.config import (
-    REPO_ROOT,
-    BusSettings,
     NetworkConfig,
     ScenarioConfig,
     load_network_config,
 )
-from src.model.types import LineType
+from src.simulation.outputs import POLICY_LOG_FILE
 from src.simulation.run import run_once
 from src.simulation.sumo_command import TRIPINFO_FILE, build_sumo_command
 from tests.integration.sumo_outputs import trips_xml as _trips
 
-GABRIEL_SUMO_DIR = REPO_ROOT / "gabriel_sumo_osm" / "sumo"
+
+# Long enough for buses to cross several signal groups and end trips at their last stop.
+BOAVISTA_END_S = 900.0
 
 
 def _native_trips(
@@ -68,27 +69,36 @@ def test_fixed_policy_through_bridge_matches_native_sumo_on_toy(
     assert bridge == native
 
 
-def test_fixed_policy_through_bridge_matches_native_sumo_on_gabriels_network(
+def test_fixed_policy_through_bridge_matches_native_sumo_on_boavista(
     scenario: ScenarioConfig, tmp_path: Path
 ) -> None:
-    sumocfg = GABRIEL_SUMO_DIR / "boavista.sumocfg"
-    routes = GABRIEL_SUMO_DIR / "boavista.rou.xml"
-    if not (sumocfg.is_file() and routes.is_file()):
-        pytest.skip("Gabriel's Boavista scenario is not in the repository.")
-    # Interim check on the network as it is today; replaced by config/networks/boavista.yaml (M6).
-    network = NetworkConfig(
-        name="boavista_current",
-        sumocfg=sumocfg,
-        route_file_pattern=str(routes),
-        step_length_s=0.5,
-        end_s=900.0,  # includes a bus ending its last stop and leaving in one step (840.5 s)
-        buses=BusSettings(
-            vtypes={"bus": LineType.BUS}, load_pax={LineType.BUS: None}, timetable_pattern=None
-        ),
-    )
-    native = _native_trips(network, scenario, tmp_path / "native", seed=42, end_s=network.end_s)
-    bridge = _bridge_trips(network, scenario, tmp_path / "bridge", seed=42, end_s=network.end_s)
+    network = load_network_config("boavista", scenario.networks_dir)
+    native = _native_trips(network, scenario, tmp_path / "native", seed=42, end_s=BOAVISTA_END_S)
+    bridge = _bridge_trips(network, scenario, tmp_path / "bridge", seed=42, end_s=BOAVISTA_END_S)
     assert bridge == native
+
+
+@pytest.mark.parametrize("network_name, end_s", [("toy", 1800.0), ("boavista", BOAVISTA_END_S)])
+def test_libsumo_and_traci_give_identical_runs(
+    scenario: ScenarioConfig, tmp_path: Path, network_name: str, end_s: float
+) -> None:
+    pytest.importorskip("libsumo", reason="libsumo is optional and not installed.")
+    network = load_network_config(network_name, scenario.networks_dir)
+    outputs = {}
+    for backend in ("traci", "libsumo"):
+        run_dir = run_once(
+            policy_name="bus_priority",
+            demand="normal",
+            seed=3,
+            network=network,
+            scenario=dataclasses.replace(scenario, backend=backend),
+            out_root=tmp_path / backend,
+            end_s=end_s,
+        )
+        log = (run_dir / POLICY_LOG_FILE).read_text(encoding="utf-8")
+        assert "granted" in log  # the comparison must include signal commands
+        outputs[backend] = (_trips(run_dir / TRIPINFO_FILE), log)
+    assert outputs["libsumo"] == outputs["traci"]
 
 
 def test_same_seed_gives_identical_trips_and_another_seed_does_not(

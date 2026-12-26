@@ -6,7 +6,7 @@ One Mesa step is one SUMO step (``step_length_s``, 0.5 s on the current networks
 2. update the bus agents from the observed events (insertions, stops, exits, positions),
 3. build the frozen snapshot for the policy,
 4. ask the policy for priority requests,
-5. let each traffic-light controller check its requests against the safety envelope,
+5. let each signal-group controller check its request against the safety envelope,
 6. apply the resulting signal commands and advance SUMO by one step.
 
 The model never imports TraCI: it talks to any object that satisfies ``Simulator``, which keeps
@@ -16,23 +16,24 @@ it testable with a fake simulator.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Protocol
 
 import mesa
 
 from src.model.agents.bus import BusAgent
 from src.model.agents.tls_controller import TlsController
-from src.model.config import ApproachConfig, BusSettings, SafetyParams
+from src.model.config import BusSettings, SafetyParams
 from src.model.policies.base import Policy
+from src.model.signal_groups import GroupPlan, bus_approach
 from src.model.timetable import ReferenceTimetable
 from src.model.types import (
     ApproachState,
     BusTripRecord,
     Observation,
     PolicyLogRecord,
+    PriorityRequest,
     SignalCommand,
-    SignalPhase,
     Snapshot,
     StopVisitRecord,
 )
@@ -69,16 +70,17 @@ class CorridorModel(mesa.Model):
         step_length_s: Duration of one step (s); must equal SUMO's step length.
         end_s: Simulation horizon (s); the run stops when SUMO time reaches it.
         seed: Run seed for Mesa's random generator.
-        safety: Safety envelope for the traffic-light controllers.
+        safety: Safety envelope for the signal-group controllers.
+        vehicle_spacing_m: Road length taken by one queued car (m).
         timetable: Reference timetable of the run's demand level (empty if none).
-        approaches: Monitored approaches whose queues enter the snapshot.
-        programs: Signal program of each controlled light; one controller agent per light.
+        plans: Controlled signal groups with their programs; one controller agent per group. The
+            queues on their approaches enter the snapshot.
 
     Attributes:
         stop_visits: Completed stop visits, in order of departure (rows of ``bus_stops.csv``).
         bus_trips: Completed bus trips, in order of exit (rows of ``bus_trips.csv``).
         policy_log: Controller decisions, in time order (rows of ``policy_log.csv``).
-        controllers: Traffic-light controller agents by light ID.
+        controllers: Signal-group controller agents by group ID.
     """
 
     def __init__(
@@ -91,23 +93,33 @@ class CorridorModel(mesa.Model):
         end_s: float,
         seed: int,
         safety: SafetyParams,
+        vehicle_spacing_m: float,
         timetable: ReferenceTimetable | None = None,
-        approaches: Sequence[ApproachConfig] = (),
-        programs: Mapping[str, Sequence[SignalPhase]] | None = None,
+        plans: Sequence[GroupPlan] = (),
     ) -> None:
         super().__init__(rng=seed)
         self._simulator = simulator
         self._policy = policy
         self._bus_settings = buses
-        self._approaches = tuple(approaches)
         self._timetable = timetable or ReferenceTimetable()
         self._step_length_s = step_length_s
         self._end_s = end_s
         self._buses: dict[str, BusAgent] = {}
         self.controllers = {
-            tls_id: TlsController(self, tls_id=tls_id, program=program, safety=safety)
-            for tls_id, program in (programs or {}).items()
+            plan.group.group_id: TlsController(
+                self, plan=plan, safety=safety, step_length_s=step_length_s
+            )
+            for plan in plans
         }
+        self._plan_by_light = {
+            light.tls_id: plan for plan in plans for light in plan.group.lights
+        }
+        self._approaches = [
+            (plan.group.group_id, approach, approach.capacity_veh(vehicle_spacing_m))
+            for plan in plans
+            for approach in plan.group.approaches
+        ]
+        self._vehicle_phases = {plan.group.group_id: plan.vehicle_phases for plan in plans}
         self.time_s = 0.0
         self.stop_visits: list[StopVisitRecord] = []
         self.bus_trips: list[BusTripRecord] = []
@@ -127,14 +139,14 @@ class CorridorModel(mesa.Model):
             self.running = False
             return
         snapshot = self._snapshot(observation)
-        requests = self._policy.decide(snapshot)
-        unknown = {request.tls_id for request in requests} - self.controllers.keys()
-        if unknown:
-            raise ValueError(f"Priority requested at lights without a controller: {unknown}")
+        requests: dict[str, PriorityRequest] = {}
+        for request in self._policy.decide(snapshot):
+            if request.group_id not in self.controllers or request.group_id in requests:
+                raise ValueError(f"Expected one request per controlled group, got {request}.")
+            requests[request.group_id] = request
         commands: list[SignalCommand] = []
-        for tls_id, controller in self.controllers.items():
-            own = [request for request in requests if request.tls_id == tls_id]
-            new_commands, records = controller.enforce(own, snapshot)
+        for group_id, controller in self.controllers.items():
+            new_commands, records = controller.enforce(requests.get(group_id), snapshot)
             commands.extend(new_commands)
             self.policy_log.extend(records)
         self._simulator.apply(commands)
@@ -171,7 +183,9 @@ class CorridorModel(mesa.Model):
             if record is not None:
                 self.stop_visits.append(record)
         for position in observation.bus_positions:
-            self._buses[position.bus_id].position = position
+            bus = self._buses[position.bus_id]
+            bus.speed_mps = position.speed_mps
+            bus.approach = bus_approach(position, self._plan_by_light)
         # SUMO stamps an exit with the start of the step in which it happened (see types.py).
         exit_time_s = observation.time_s - self._step_length_s
         for vehicle_id in observation.arrived_ids:
@@ -187,11 +201,16 @@ class CorridorModel(mesa.Model):
             approaches=tuple(
                 ApproachState(
                     approach_id=approach.approach_id,
-                    tls_id=approach.tls_id,
-                    role=approach.role,
-                    queue_veh=sum(observation.jam_veh[d] for d in approach.detector_ids()),
+                    group_id=group_id,
+                    phase_index=approach.phase_index,
+                    queue_veh=max(observation.jam_veh[d.detector_id] for d in approach.detectors),
+                    capacity_veh=capacity_veh,
                 )
-                for approach in self._approaches
+                for group_id, approach, capacity_veh in self._approaches
             ),
-            signals={signal.tls_id: signal for signal in observation.signals},
+            signals={
+                self._plan_by_light[signal.tls_id].group.group_id: signal
+                for signal in observation.signals
+            },
+            vehicle_phases=self._vehicle_phases,
         )

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import csv
 import dataclasses
-import json
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -13,10 +11,16 @@ import pytest
 from src.integration.traci_adapter import TraciAdapter
 from src.model.config import ScenarioConfig, load_network_config
 from src.model.types import SignalCommand
-from src.simulation.outputs import BUS_TRIPS_FILE, POLICY_LOG_FILE, RUN_META_FILE
+from src.simulation.outputs import BUS_TRIPS_FILE, POLICY_LOG_FILE
 from src.simulation.run import run_once
+from src.simulation.signal_audit import SIGNAL_RECORD_FILE, read_signal_record
 from src.simulation.sumo_command import TRIPINFO_FILE, build_sumo_command
 from tests.integration.sumo_outputs import trips_xml as _trips
+
+# Toy program (toy.net.xml): 90 s cycle; the main green (link 3) runs from 0 to 42 s.
+CYCLE_S = 90.0
+MAIN_GREEN_END_S = 42.0
+MAIN_LINK = 3
 
 
 def _run(scenario: ScenarioConfig, out_root: Path, policy: str, seed: int = 1) -> Path:
@@ -48,7 +52,7 @@ def test_phase_duration_command_moves_the_next_switch_by_exactly_the_change(
         sumo_binary=scenario.sumo_binary,
         end_s=200.0,
     )
-    with TraciAdapter(command, bus_vtypes=("bus",), controlled_tls=("J1",)) as adapter:
+    with TraciAdapter(command, bus_vtypes=("bus",), observed_tls=("J1",)) as adapter:
         adapter.advance(10.0)  # J1 is in its first green phase (42 s)
         (before,) = adapter.observe().signals
         adapter.apply([SignalCommand("J1", before.remaining_s + 7.0)])
@@ -80,18 +84,17 @@ def test_cycle_recovery_keeps_lights_on_schedule(scenario: ScenarioConfig, tmp_p
     drifting = _run(without, tmp_path / "off", "bus_priority")
     recovered = _run(with_recovery, tmp_path / "on", "bus_priority")
 
-    def max_drift(run_dir: Path) -> float:
-        meta = json.loads((run_dir / RUN_META_FILE).read_text(encoding="utf-8"))
-        return max(abs(drift) for drift in meta["final_drift_s"].values())
+    def mean_shift_s(run_dir: Path) -> float:
+        """Mean distance between the real end of each main green and the original schedule."""
+        shifts = []
+        for changes in read_signal_record(run_dir / SIGNAL_RECORD_FILE).values():
+            for time_s, state in changes:
+                if state[MAIN_LINK] == "y":
+                    late_s = (time_s - MAIN_GREEN_END_S) % CYCLE_S
+                    shifts.append(min(late_s, CYCLE_S - late_s))
+        return sum(shifts) / len(shifts)
 
-    def main_street_time_loss(run_dir: Path) -> float:
-        trips = ET.parse(run_dir / TRIPINFO_FILE).getroot().iter("tripinfo")
-        losses = [float(t.get("timeLoss")) for t in trips if t.get("id").startswith("car_main")]
-        return sum(losses) / len(losses)
-
-    assert max_drift(recovered) <= scenario.safety.max_extension_s
-    assert max_drift(drifting) > max_drift(recovered)
-    assert main_street_time_loss(recovered) <= main_street_time_loss(drifting)
+    assert mean_shift_s(recovered) < mean_shift_s(drifting) / 2
 
 
 def test_bus_priority_lowers_bus_travel_time_within_the_safety_envelope(

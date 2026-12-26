@@ -5,6 +5,8 @@ Two kinds of files are read:
 - ``config/scenarios.yaml``: settings shared by every run (SUMO binary, folders, demand levels).
 - ``config/networks/<name>.yaml``: the ID contract of one SUMO network (files, step length,
   horizon). Switching from the toy corridor to the real network means choosing another file.
+  It points to ``config/signals/<name>.yaml``, which lists the network's signal groups and
+  their monitored approaches.
 
 All relative paths in the YAML files are resolved against the repository root.
 """
@@ -17,11 +19,13 @@ from typing import Any
 
 import yaml
 
+from src.model.signal_groups import Approach, GroupLight, QueueDetector, SignalGroup
 from src.model.timetable import ReferenceTimetable
-from src.model.types import ApproachRole, LineType
+from src.model.types import LineType
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCENARIO_FILE = REPO_ROOT / "config" / "scenarios.yaml"
+BACKENDS = ("traci", "libsumo")
 
 
 class ConfigError(ValueError):
@@ -34,17 +38,19 @@ class ScenarioConfig:
 
     Attributes:
         sumo_binary: Name or path of the headless SUMO executable.
+        backend: How Python talks to SUMO, one of ``BACKENDS``.
         default_network: Network used when the CLI gets no ``--network``.
         networks_dir: Folder holding the ``<name>.yaml`` network files.
         results_dir: Root folder for run outputs.
         demand_levels: Allowed demand level names, for example ``("normal", "peak")``.
         queue: Queue definition (detector thresholds).
         detection: When a bus requests priority.
-        safety: Safety envelope of the traffic-light controllers.
+        safety: Safety envelope of the signal-group controllers.
         conditional: Conditions of the S2 policy.
     """
 
     sumo_binary: str
+    backend: str
     default_network: str
     networks_dir: Path
     results_dir: Path
@@ -61,7 +67,9 @@ class ConditionalParams:
 
     Attributes:
         delay_threshold_s: The bus's schedule delay must exceed this (s).
-        queue_threshold_veh: The longest cross-street queue at the light must be below this (veh).
+        queue_threshold_veh: The busiest lane of every approach that would have to wait must
+            queue fewer vehicles than this (veh). Where a detector holds fewer, a full detector
+            already counts as too long.
         load_threshold_pax: Optional extra condition: on-board load above this (pax); ``None``
             switches it off.
     """
@@ -88,14 +96,16 @@ class DetectionParams:
 
 @dataclass(frozen=True)
 class SafetyParams:
-    """Safety envelope enforced by every traffic-light controller.
+    """Safety envelope enforced by every signal-group controller.
 
     Attributes:
-        min_green_s: Early green never shortens a green phase below this (s).
+        min_green_s: Shortest green for vehicles (s). Pedestrian minimums come from the signal
+            group and always apply as well.
         max_extension_s: Longest single green extension (s).
-        max_cross_red_s: An extension may not keep another green phase waiting longer (s).
-        lockout_s: Minimum time between two priority activations at one light (s).
-        cycle_recovery: Whether controllers bring a light back to its original schedule after
+        max_cross_red_s: An extension may not keep another green red for longer than this,
+            yellow and all-red included (s).
+        lockout_s: Minimum time between two priority activations at one group (s).
+        cycle_recovery: Whether controllers bring a group back to its original schedule after
             a priority (see ``TlsController``).
     """
 
@@ -119,35 +129,15 @@ class QueueSettings:
         halting_speed_mps: E2 ``speedThreshold`` (m/s).
         halting_time_s: E2 ``timeThreshold`` (s).
         jam_gap_m: E2 ``jamThreshold`` (m).
+        vehicle_spacing_m: Road length taken by one queued car, gap included (m). Used only to
+            work out how many vehicles a detector holds.
     """
 
     detector_period_s: float
     halting_speed_mps: float
     halting_time_s: float
     jam_gap_m: float
-
-
-@dataclass(frozen=True)
-class ApproachConfig:
-    """One monitored approach to a traffic light.
-
-    Attributes:
-        approach_id: Unique name, for example ``"J1_EB"``.
-        tls_id: SUMO traffic light the approach leads to.
-        role: Main corridor or cross street.
-        lanes: SUMO lane IDs ending at the stop line; one detector per lane.
-        detector_length_m: Detector length measured back from the stop line (m).
-    """
-
-    approach_id: str
-    tls_id: str
-    role: ApproachRole
-    lanes: tuple[str, ...]
-    detector_length_m: float
-
-    def detector_ids(self) -> tuple[str, ...]:
-        """Return the lane-area detector IDs of this approach, one per lane (``e2_<lane>``)."""
-        return tuple(f"e2_{lane}" for lane in self.lanes)
+    vehicle_spacing_m: float
 
 
 @dataclass(frozen=True)
@@ -197,8 +187,8 @@ class NetworkConfig:
         step_length_s: SUMO step length in seconds; one Mesa step lasts the same time.
         end_s: Simulation horizon in seconds.
         buses: Bus recognition and assumptions.
-        approaches: Monitored approaches (queue detectors); empty if none are defined yet.
-        controlled_tls: Traffic lights the Mesa controllers may act on; others run untouched.
+        groups: Signal groups the Mesa controllers may act on; other lights run untouched. Queues
+            are measured on the approaches of these groups.
     """
 
     name: str
@@ -207,8 +197,12 @@ class NetworkConfig:
     step_length_s: float
     end_s: float
     buses: BusSettings
-    approaches: tuple[ApproachConfig, ...] = ()
-    controlled_tls: tuple[str, ...] = ()
+    groups: tuple[SignalGroup, ...] = ()
+
+    @property
+    def light_ids(self) -> list[str]:
+        """IDs of all lights in the controlled groups."""
+        return [light.tls_id for group in self.groups for light in group.lights]
 
     def route_file(self, demand: str, seed: int) -> Path:
         """Return the route file for one demand level and seed.
@@ -244,8 +238,12 @@ def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
     detection = _require(data, "detection", path)
     safety = _require(data, "safety", path)
     conditional = _require(data, "conditional", path)
+    backend = str(_require(simulation, "backend", path))
+    if backend not in BACKENDS:
+        raise ConfigError(f"{path}: 'backend' must be one of {BACKENDS}, got {backend!r}.")
     return ScenarioConfig(
         sumo_binary=str(_require(simulation, "sumo_binary", path)),
+        backend=backend,
         default_network=str(_require(simulation, "default_network", path)),
         networks_dir=_resolve(_require(simulation, "networks_dir", path)),
         results_dir=_resolve(_require(simulation, "results_dir", path)),
@@ -255,6 +253,7 @@ def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
             halting_speed_mps=_positive_float(queue, "halting_speed_mps", path),
             halting_time_s=_positive_float(queue, "halting_time_s", path),
             jam_gap_m=_positive_float(queue, "jam_gap_m", path),
+            vehicle_spacing_m=_positive_float(queue, "vehicle_spacing_m", path),
         ),
         detection=DetectionParams(
             detection_eta_s=_non_negative_float(detection, "detection_eta_s", path),
@@ -302,14 +301,74 @@ def load_network_config(name: str, networks_dir: Path) -> NetworkConfig:
         step_length_s=_positive_float(data, "step_length_s", path),
         end_s=_positive_float(data, "end_s", path),
         buses=_bus_settings(_require(data, "buses", path), path),
-        approaches=_approaches(data, path),
-        controlled_tls=tuple(str(tls_id) for tls_id in data.get("controlled_tls") or []),
+        groups=_controlled_groups(data, path),
     )
-    if len(set(network.controlled_tls)) != len(network.controlled_tls):
-        raise ConfigError(f"{path}: controlled_tls contains duplicates.")
+    if len(set(network.light_ids)) != len(network.light_ids):
+        raise ConfigError(f"{path}: a traffic light appears in more than one controlled group.")
     if not network.sumocfg.is_file():
         raise ConfigError(f"{path}: sumocfg not found: {network.sumocfg}")
     return network
+
+
+def load_signal_groups(path: Path) -> dict[str, SignalGroup]:
+    """Read a signal-group file (``config/signals/<name>.yaml``).
+
+    Args:
+        path: Location of the file.
+
+    Returns:
+        Group ID -> signal group, in file order.
+
+    Raises:
+        ConfigError: If a key is missing, a value is out of range or an ID appears twice.
+    """
+    groups = {}
+    for entry in _require(_read_yaml(path), "groups", path):
+        group_id = str(_require(entry, "id", path))
+        minimums = _require(entry, "min_green_s", path)
+        groups[group_id] = SignalGroup(
+            group_id=group_id,
+            lights=tuple(
+                GroupLight(str(_require(light, "id", path)), frozenset(light.get("crossings", ())))
+                for light in _require(entry, "lights", path)
+            ),
+            min_green_s={
+                int(phase): _non_negative_float(minimums, phase, path) for phase in minimums
+            },
+            approaches=tuple(_approach(item, path) for item in entry.get("approaches", ())),
+        )
+    ids = [approach.approach_id for group in groups.values() for approach in group.approaches]
+    if len(set(ids)) != len(ids):
+        raise ConfigError(f"{path}: approach IDs must be unique.")
+    return groups
+
+
+def _approach(data: dict[str, Any], path: Path) -> Approach:
+    approach_id = str(_require(data, "id", path))
+    detectors = tuple(
+        QueueDetector(
+            detector_id=f"{approach_id}_lane{number}",
+            lanes=tuple(str(lane) for lane in _require(detector, "lanes", path)),
+            start_m=_non_negative_float(detector, "start_m", path),
+            length_m=_positive_float(detector, "length_m", path),
+        )
+        for number, detector in enumerate(_require(data, "detectors", path), 1)
+    )
+    if not detectors or not all(detector.lanes for detector in detectors):
+        raise ConfigError(f"{path}: approach {approach_id!r} needs at least one lane.")
+    return Approach(approach_id, int(_require(data, "phase", path)), detectors)
+
+
+def _controlled_groups(data: dict[str, Any], path: Path) -> tuple[SignalGroup, ...]:
+    if "signals" not in data:
+        return ()
+    signals_file = _resolve(_require(data, "signals", path))
+    groups = load_signal_groups(signals_file)
+    wanted = [str(group_id) for group_id in _require(data, "controlled_groups", path)]
+    unknown = [group_id for group_id in wanted if group_id not in groups]
+    if unknown:
+        raise ConfigError(f"{path}: controlled_groups {unknown} are not in {signals_file}.")
+    return tuple(groups[group_id] for group_id in wanted)
 
 
 def _bus_settings(data: dict[str, Any], path: Path) -> BusSettings:
@@ -333,40 +392,6 @@ def _bus_settings(data: dict[str, Any], path: Path) -> BusSettings:
         load_pax=load_pax,
         timetable_pattern=None if timetable is None else str(timetable),
     )
-
-
-def _approaches(data: dict[str, Any], path: Path) -> tuple[ApproachConfig, ...]:
-    entries = data.get("approaches") or []
-    if not entries:
-        return ()
-    default_length = _positive_float(data, "detector_length_m", path)
-    approaches = []
-    for entry in entries:
-        try:
-            role = ApproachRole(_require(entry, "role", path))
-        except ValueError as exc:
-            raise ConfigError(f"{path}: approach role must be 'main' or 'cross' ({exc}).") from exc
-        lanes = tuple(str(lane) for lane in _require(entry, "lanes", path))
-        if not lanes:
-            raise ConfigError(f"{path}: approach {entry.get('id')!r} has no lanes.")
-        approaches.append(
-            ApproachConfig(
-                approach_id=str(_require(entry, "id", path)),
-                tls_id=str(_require(entry, "tls", path)),
-                role=role,
-                lanes=lanes,
-                detector_length_m=(
-                    _positive_float(entry, "detector_length_m", path)
-                    if "detector_length_m" in entry
-                    else default_length
-                ),
-            )
-        )
-    ids = [approach.approach_id for approach in approaches]
-    lanes = [lane for approach in approaches for lane in approach.lanes]
-    if len(set(ids)) != len(ids) or len(set(lanes)) != len(lanes):
-        raise ConfigError(f"{path}: approach IDs and lanes must be unique.")
-    return tuple(approaches)
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
