@@ -6,13 +6,11 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from analysis.compare_baseline import T_975_DF9
+from analysis.paired import TIMES, paired_stats
 from analysis.passengers import CAR_OCCUPANCY, measure
 from experiments.run_baseline import DEFAULT_OUT as BASELINE, validate
 from experiments.run_lockout import DEFAULT_OUT, INTERVALS, POLICIES, plan
 from src.simulation.summarise import summarise_run
-
-TIMES = ("all_person_time_s", "bus_time_loss_s", "car_time_loss_s")
 
 
 def collect(baseline, trials):
@@ -53,23 +51,9 @@ def comparisons(runs):
             refs.append(("conditional", interval))
         for ref, seconds in refs:
             base = groups[ref, seconds]
-            if any(list(g.index) != list(range(1, 11)) for g in (base, group)):
-                raise ValueError("Expected 10 matched seeds")
             row = dict(policy=policy, lockout_s=interval, reference=ref, reference_s=seconds,
                        priorities=group.priorities.mean(), teleports=group.teleports.sum())
-            clean = (base.teleports == 0) & (group.teleports == 0)
-            row["pairs_without_teleports"] = clean.sum()
-            for metric in TIMES:
-                delta = base[metric] - group[metric]
-                if delta.isna().any():
-                    raise ValueError(f"Missing {metric}")
-                row["saved_without_teleports_" + metric] = delta[clean].mean()
-                margin = T_975_DF9 * delta.sem()
-                row[metric] = group[metric].mean()
-                row["saved_" + metric] = delta.mean()
-                row["lower_" + metric] = delta.mean() - margin
-                row["upper_" + metric] = delta.mean() + margin
-                row["median_saved_" + metric] = delta.median()
+            row.update(paired_stats(base, group))
             results.append(row)
     return pd.DataFrame(results)
 
