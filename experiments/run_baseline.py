@@ -48,7 +48,7 @@ def validate(rows, expected=None):
             raise ValueError(f"Invalid baseline run: {row}")
 
 
-def run_batch(description, default_out, jobs, make_command):
+def run_batch(description, default_out, jobs, make_command, *, prepare=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--out", type=Path, default=default_out)
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
@@ -57,7 +57,10 @@ def run_batch(description, default_out, jobs, make_command):
         parser.error("--jobs must be positive")
     if args.out.exists() and any(args.out.iterdir()):
         parser.error("Choose an empty --out directory to preserve previous results")
-    subprocess.run([sys.executable, "-m", "src.simulation.build_demand"], check=True)
+    if prepare is None:
+        subprocess.run([sys.executable, "-m", "src.simulation.build_demand"], check=True)
+    else:
+        prepare()
     args.out.mkdir(parents=True, exist_ok=True)
     jobs = list(jobs)
     # Each libsumo instance needs its own process. Threads only wait on the CLI.
