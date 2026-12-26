@@ -12,13 +12,15 @@ from src.simulation.summarise import SUMMARY_FILE
 T_975_DF9 = 2.262157162854099
 
 
-def compare(frame: pd.DataFrame) -> pd.DataFrame:
+def compare(frame: pd.DataFrame, *, passenger_times: bool = False) -> pd.DataFrame:
     validate(frame.to_dict("records"))
     if frame.sumo_version.nunique(dropna=False) != 1:
         raise ValueError("Mixed SUMO versions")
-    metrics = ["bus_time_loss_s", "car_time_loss_s"]
-    if frame[metrics].isna().any().any():
-        raise ValueError("Missing time loss")
+    metrics = {"bus": "bus_time_loss_s", "car": "car_time_loss_s"}
+    if passenger_times:
+        metrics = {mode: f"{mode}_person_time_s" for mode in ("all", "bus", "car")}
+    if frame[list(metrics.values())].isna().any().any():
+        raise ValueError("Missing travel metric")
     results = []
     for demand in LEVELS:
         runs = frame[frame.demand == demand].set_index("seed").sort_index()
@@ -30,8 +32,7 @@ def compare(frame: pd.DataFrame) -> pd.DataFrame:
                 "teleports": group.teleports.sum(),
                 "seeds_with_teleports": (group.teleports > 0).sum(),
             }
-            for vehicle in ("bus", "car"):
-                metric = f"{vehicle}_time_loss_s"
+            for vehicle, metric in metrics.items():
                 # Pandas aligns the two series by seed, independent of file order.
                 saving = fixed[metric] - group[metric]
                 half_width = T_975_DF9 * saving.sem()
