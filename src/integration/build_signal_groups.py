@@ -47,7 +47,8 @@ PHASE_OF_ROLE = {"main": MAIN_PHASE, "side": SIDE_PHASE}  # exit lights never st
 # Longest queue detector (m). Real queues reach more than 20 vehicles; 60 m would hold about 9.
 DETECTOR_LENGTH_M = 150.0
 # Lights of one group and phase closer than this (m) hold one queue, so only the first one the
-# cars reach gets detectors. Same distance as ``queue.jam_gap_m`` in config/scenarios.yaml.
+# cars reach gets detectors. Same distance as ``queue.jam_gap_m`` in config/scenarios.yaml. Nor is
+# there room for a queue where less road than this can be followed upstream.
 SAME_QUEUE_M = 10.0
 
 _HEADER = """\
@@ -182,19 +183,18 @@ def detector_paths(
         light_place: Light ID -> (group number, role) of every light in the network.
 
     Returns:
-        One path per lane, from right to left; empty if another light of the same group and phase
-        is less than ``SAME_QUEUE_M`` upstream, because the queue forms there.
+        One path per lane, from right to left, without the lanes that hold no queue of their own.
     """
     lanes = {connection[0] for connection in net.getTLS(light_id).getConnections()}
     car_lanes = sorted((lane for lane in lanes if _is_car_lane(lane)), key=lambda x: x.getID())
-    paths = [_detector_path(lane, light_id, light_place) for lane in car_lanes]
-    return [] if None in paths else paths
+    paths = (_detector_path(lane, light_id, light_place) for lane in car_lanes)
+    return [path for path in paths if path is not None]
 
 
 def _detector_path(
     lane: Lane, light_id: str, light_place: Mapping[str, tuple[int, str]]
 ) -> DetectorPath | None:
-    """Follow one lane upstream; ``None`` if the light belongs to the queue of the one before."""
+    """Follow one lane upstream; ``None`` if the queue forms at the light before, or has no room."""
     lanes, length_m = [lane.getID()], lane.getLength()
     while length_m < DETECTOR_LENGTH_M:
         connection = _feeding_connection(lane)
@@ -211,6 +211,8 @@ def _detector_path(
             break  # went all the way round the Rotunda
         lanes.append(lane.getID())
         length_m += lane.getLength()
+    if length_m < SAME_QUEUE_M:
+        return None
     start_m = max(0.0, length_m - DETECTOR_LENGTH_M)
     return DetectorPath(tuple(reversed(lanes)), start_m, length_m - start_m)
 
@@ -223,13 +225,14 @@ def _feeding_connection(lane: Lane) -> Connection | None:
     """Connection from the car lane that continues this one upstream, ``None`` at the border.
 
     Where streets merge, the lane of the same street comes first, then the one going straight.
+    U-turns do not count: at the border they lead into the opposite direction of the same street.
     """
     connections = [
         connection
         for upstream in lane.getIncoming()
         if _is_car_lane(upstream)
         for connection in upstream.getOutgoing()
-        if connection.getToLane() == lane
+        if connection.getToLane() == lane and connection.getDirection() != Connection.LINKDIR_TURN
     ]
     street = lane.getEdge().getName()
     return min(

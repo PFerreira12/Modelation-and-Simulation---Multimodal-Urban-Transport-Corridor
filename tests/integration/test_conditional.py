@@ -138,5 +138,5 @@ def test_s2_on_the_real_network_reports_its_limits(
         out_root=tmp_path,
         end_s=5.0,
     )
-    assert "G10_main_2 (7), G17_main_2 (5), G21_main_1 (5), G21_side_1 (7)" in caplog.text
+    assert "at: G10_main_2 (7), G17_main_2 (5)\n" in caplog.text  # intersections only
     assert "not monitored" not in caplog.text

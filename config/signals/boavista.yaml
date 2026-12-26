@@ -111,6 +111,10 @@ groups:
         detectors:
           - {start_m: 0.00, length_m: 79.74, lanes: ['-1942#2_1', '-1938_1', '-1730#0_1']}
           - {start_m: 0.00, length_m: 79.74, lanes: ['-1942#2_2', '-1938_2', '-1730#0_2']}
+      - id: G04_side_1
+        phase: 3  # light -28404, Rua de São João de Brito
+        detectors:
+          - {start_m: 0.00, length_m: 74.14, lanes: ['--1772#3_1', '--1772#2_1']}
   - id: G05
     kind: intersection
     min_green_s: {0: 16, 3: 16}
@@ -132,6 +136,14 @@ groups:
           - {start_m: 24.35, length_m: 150.00, lanes: ['-1874#2_1', '-1738_1', '-1942#0_1']}
           - {start_m: 24.35, length_m: 150.00, lanes: ['-1874#2_2', '-1738_2', '-1942#0_2']}
       - id: G05_side_1
+        phase: 3  # light -29248, Rua do Beato Inácio de Azevedo
+        detectors:
+          - {start_m: 0.00, length_m: 83.82, lanes: ['-1607_1']}
+      - id: G05_side_2
+        phase: 3  # light -29250, Rua do Beato Inácio de Azevedo
+        detectors:
+          - {start_m: 29.72, length_m: 150.00, lanes: ['-1874#2_1', '-1738_1', '-1942#0_1', '-1942#1_1', '-1942#2_1', '-1937#0_1']}
+      - id: G05_side_3
         phase: 3  # light -29289, 
         detectors:
           - {start_m: 0.00, length_m: 66.18, lanes: ['-1554#0_0']}
@@ -191,6 +203,15 @@ groups:
         detectors:
           - {start_m: 0.00, length_m: 56.28, lanes: ['-1878#4_1', '-1878#5_1', '-1878#6_1']}
           - {start_m: 0.00, length_m: 56.28, lanes: ['-1878#4_2', '-1878#5_2', '-1878#6_2']}
+      - id: G07_side_1
+        phase: 3  # light -28971, Rua de Azevedo Coutinho
+        detectors:
+          - {start_m: 0.00, length_m: 134.02, lanes: ['-1566#2_1', '-1566#3_1', '-1566#4_1', '-1566#5_1', '-1876#0_1']}
+      - id: G07_side_2
+        phase: 3  # light -28980, Rua de Azevedo Coutinho
+        detectors:
+          - {start_m: 0.00, length_m: 62.68, lanes: ['--1876#2_1']}
+          - {start_m: 0.00, length_m: 62.68, lanes: ['--1876#2_2']}
   - id: G08
     kind: crossing
     min_green_s: {0: 0, 3: 16}
@@ -412,11 +433,11 @@ groups:
       - id: G15_side_1
         phase: 3  # light 12514870339, Rua de Agramonte
         detectors:
-          - {start_m: 47.24, length_m: 150.00, lanes: ['546881508_1', '-546881508_1', '173372575#0_1', '546881510#0_1', '546881510#1_1']}
+          - {start_m: 0.00, length_m: 119.11, lanes: ['-546881508_1', '173372575#0_1', '546881510#0_1', '546881510#1_1']}
       - id: G15_side_2
         phase: 3  # light 12514870341, Rua de Agramonte
         detectors:
-          - {start_m: 43.39, length_m: 150.00, lanes: ['546881508_1', '-546881508_1', '173372575#0_1', '173372575#1_1', '173372575#2_1']}
+          - {start_m: 0.00, length_m: 115.26, lanes: ['-546881508_1', '173372575#0_1', '173372575#1_1', '173372575#2_1']}
   - id: G16
     kind: crossing
     min_green_s: {0: 0, 3: 16}
@@ -538,26 +559,35 @@ groups:
           - {start_m: 0.00, length_m: 46.93, lanes: ['1164709462#2_2', '741767467#0_1']}
           - {start_m: 0.00, length_m: 46.93, lanes: ['1164709462#2_3', '741767467#0_2']}
           - {start_m: 0.00, length_m: 37.93, lanes: ['741767467#0_3']}
+      - id: G20_main_2
+        phase: 0  # light 12514870314, Rua de Júlio Dinis
+        detectors:
+          - {start_m: 0.00, length_m: 75.80, lanes: ['1164709462#2_2', '741767467#0_1', '741767467#1_1', '741767467#2_1', '-128245297#2_1']}
+      - id: G20_main_3
+        phase: 0  # light 2505165681, Rua de Júlio Dinis
+        detectors:
+          - {start_m: 0.00, length_m: 80.56, lanes: ['128245297#0_2']}
+          - {start_m: 0.00, length_m: 80.56, lanes: ['128245297#0_3']}
   - id: G21
-    kind: intersection
-    min_green_s: {0: 16, 3: 25}
+    kind: crossing
+    min_green_s: {0: 0, 3: 25}
     lights:
-      - {id: '10832286465', role: exit, crossings: [2]}
-      - {id: '12106041018', role: exit, crossings: [2]}
+      - {id: '10832286465', role: main, crossings: [2]}
       - {id: '10832286466', role: main, crossings: []}
+      - {id: '12106041017', role: main, crossings: []}
+      - {id: '12106041018', role: main, crossings: [2]}
       - {id: '2460613852', role: main, crossings: []}
-      - {id: '12106041017', role: side, crossings: []}
     approaches:
       - id: G21_main_1
+        phase: 0  # light 12106041018, Rua de Nossa Senhora de Fátima
+        detectors:
+          - {start_m: 0.00, length_m: 101.56, lanes: ['13715172#0_1']}
+      - id: G21_main_2
         phase: 0  # light 2460613852, Praça de Mouzinho de Alburquerque
         detectors:
           - {start_m: 0.00, length_m: 39.05, lanes: ['13854847#2_1', '608418576#0_1']}
           - {start_m: 0.00, length_m: 35.62, lanes: ['608418580#1_1', '608418576#0_2']}
           - {start_m: 0.00, length_m: 35.62, lanes: ['608418580#1_2', '608418576#0_3']}
-      - id: G21_side_1
-        phase: 3  # light 12106041017, Rua de Nossa Senhora de Fátima
-        detectors:
-          - {start_m: 0.00, length_m: 51.07, lanes: ['13854847#2_1', '608418576#0_1', '608418576#1_1', '608418576#2_1', '1307231300#0_1']}
   - id: G22
     kind: intersection
     min_green_s: {0: 16, 3: 16}

@@ -12,7 +12,12 @@ from collections import Counter
 import pytest
 import sumolib
 
-from src.integration.build_signal_groups import DETECTOR_LENGTH_M, OUTPUT_FILE, render_groups
+from src.integration.build_signal_groups import (
+    DETECTOR_LENGTH_M,
+    OUTPUT_FILE,
+    SAME_QUEUE_M,
+    render_groups,
+)
 from src.integration.sumocfg import sumocfg_files
 from src.model.config import (
     NetworkConfig,
@@ -105,7 +110,23 @@ def test_detectors_follow_connected_car_lanes_up_to_the_previous_group(
                 assert covered_m == pytest.approx(detector.length_m, abs=0.02)
                 for lane, following in zip(lanes, lanes[1:]):
                     (link,) = [c for c in lane.getOutgoing() if c.getToLane() == following]
+                    assert link.getDirection() != link.LINKDIR_TURN  # not into the other direction
                     assert group_of.get(link.getTLSID(), group.group_id) == group.group_id
+
+
+def test_every_long_car_lane_that_a_light_can_stop_has_a_detector(
+    plans: list[GroupPlan], net: sumolib.net.Net
+) -> None:
+    checked = 0
+    for plan in plans:
+        measured = {d.lanes[-1] for a in plan.group.approaches for d in a.detectors}
+        for light in plan.group.lights:
+            for lane, _, link_index in net.getTLS(light.tls_id).getConnections():
+                can_stop = (light.tls_id, link_index) in plan.link_phase
+                if can_stop and lane.allows("passenger") and lane.getLength() >= SAME_QUEUE_M:
+                    assert lane.getID() in measured, (plan.group.group_id, light.tls_id)
+                    checked += 1
+    assert checked > 20
 
 
 def test_the_short_detectors_are_the_known_ones(network: NetworkConfig) -> None:
@@ -121,6 +142,5 @@ def test_the_short_detectors_are_the_known_ones(network: NetworkConfig) -> None:
         "G16_main_1": 5,
         "G17_main_2": 5,
         "G20_main_1": 5,
-        "G21_main_1": 5,
-        "G21_side_1": 7,
+        "G21_main_2": 5,
     }

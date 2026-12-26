@@ -50,6 +50,7 @@ PROG_SPEED = 40 / 3.6    # m/s, progression speed of the green wave (0.8 x 50 km
 CLUSTER_DIST = 45        # m
 MAIN_NAMES = {"Avenida da Boavista"}
 RING = "Praça de Mouzinho de Alburquerque"
+ROLE_OVERRIDE = {"12106041017": "exit"}  # leaves the Rotunda towards Rua de Nossa Senhora de Fátima
 
 
 def read_links(netfile):
@@ -153,6 +154,7 @@ def groups(net, links):
                 m["role"] = "exit"
             else:
                 m["role"] = "main" if mainlike else "side"
+            m["role"] = ROLE_OVERRIDE.get(m["id"], m["role"])
         g = dict(members=members, rotunda=rot,
                  x=sum(m["xy"][0] for m in members) / len(members),
                  y=sum(m["xy"][1] for m in members) / len(members))

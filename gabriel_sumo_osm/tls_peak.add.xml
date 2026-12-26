@@ -1029,43 +1029,38 @@
     <phase duration="2" state="rrrrr" />
   </tlLogic>
   <tlLogic id="10832286465" type="static" programID="boavista_peak" offset="41">
-    <phase duration="55" state="ggG" />
-    <phase duration="3" state="GGr" />
-    <phase duration="2" state="GGr" />
-    <phase duration="25" state="ggr" />
-    <phase duration="3" state="ggr" />
-    <phase duration="2" state="ggr" />
+    <phase duration="58" state="GGr" />
+    <phase duration="3" state="yyr" />
+    <phase duration="2" state="rrr" />
+    <phase duration="25" state="rrG" />
+    <phase duration="2" state="rrr" />
   </tlLogic>
   <tlLogic id="10832286466" type="static" programID="boavista_peak" offset="41">
-    <phase duration="55" state="GGG" />
+    <phase duration="58" state="GGG" />
     <phase duration="3" state="yyy" />
     <phase duration="2" state="rrr" />
     <phase duration="25" state="rrr" />
-    <phase duration="3" state="rrr" />
     <phase duration="2" state="rrr" />
   </tlLogic>
   <tlLogic id="12106041017" type="static" programID="boavista_peak" offset="41">
-    <phase duration="55" state="r" />
-    <phase duration="3" state="r" />
-    <phase duration="2" state="r" />
-    <phase duration="25" state="G" />
+    <phase duration="58" state="G" />
     <phase duration="3" state="y" />
+    <phase duration="2" state="r" />
+    <phase duration="25" state="r" />
     <phase duration="2" state="r" />
   </tlLogic>
   <tlLogic id="12106041018" type="static" programID="boavista_peak" offset="41">
-    <phase duration="55" state="ggG" />
-    <phase duration="3" state="GGr" />
-    <phase duration="2" state="GGr" />
-    <phase duration="25" state="ggr" />
-    <phase duration="3" state="ggr" />
-    <phase duration="2" state="ggr" />
+    <phase duration="58" state="GGr" />
+    <phase duration="3" state="yyr" />
+    <phase duration="2" state="rrr" />
+    <phase duration="25" state="rrG" />
+    <phase duration="2" state="rrr" />
   </tlLogic>
   <tlLogic id="2460613852" type="static" programID="boavista_peak" offset="41">
-    <phase duration="55" state="GGG" />
+    <phase duration="58" state="GGG" />
     <phase duration="3" state="yyy" />
     <phase duration="2" state="rrr" />
     <phase duration="25" state="rrr" />
-    <phase duration="3" state="rrr" />
     <phase duration="2" state="rrr" />
   </tlLogic>
   <tlLogic id="12514870316" type="static" programID="boavista_peak" offset="41">

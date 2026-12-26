@@ -19,5 +19,5 @@ G17 x=  2752 intersection  main  31  side  29  ped(main) 25  offset  63  x_main=
 G18 x=  2793 crossing      car green  38  ped 25  offset  67  x_sat=0.14  {'main': 6, 'side': 0, 'exit': 0}  Rua de Caldas Xavier
 G19 x=  2860 intersection  main  33  side  27  ped(main) 25  offset   3  x_main=0.11 x_side=0.11  {'main': 1, 'side': 1, 'exit': 1}  Avenida da França, Praça de Mouzinho de Alburquerque
 G20 x=  2884 crossing      car green  31  ped 32  offset   5  x_sat=0.12  {'main': 4, 'side': 0, 'exit': 0}  Rua de Júlio Dinis
-G21 x=  2944 intersection  main  35  side  25  ped(main) 25  offset  11  x_main=0.16 x_side=0.06  {'main': 2, 'side': 1, 'exit': 2}  Rua de Nossa Senhora de Fátima
+G21 x=  2944 crossing      car green  38  ped 25  offset  11  x_sat=0.13  {'main': 5, 'side': 0, 'exit': 0}  Rua de Nossa Senhora de Fátima
 G22 x=  2952 intersection  main  29  side  31  ped(main) 16  offset  11  x_main=0.13 x_side=0.13  {'main': 1, 'side': 2, 'exit': 2}  Avenida da Boavista, Praça de Mouzinho de Alburquerque
