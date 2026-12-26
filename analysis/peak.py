@@ -11,7 +11,7 @@ from src.simulation.summarise import summarise_run
 POLICIES = ("bus_priority", "conditional")
 
 
-def collect_peak(baseline, trials, jobs, setting, values, default, extra=None):
+def collect_peak(baseline, trials, jobs, setting, values, default, extra=None, *, section="safety"):
     jobs = list(jobs)
     rows = []
     references = {}
@@ -20,7 +20,7 @@ def collect_peak(baseline, trials, jobs, setting, values, default, extra=None):
         root = baseline if label == "default" else trials
         path = root / "boavista" / label / f"{policy}_{demand}_{seed}"
         cfg = yaml.safe_load((path / "config_resolved.yaml").read_text())
-        interval = cfg["safety"].pop(setting)
+        interval = cfg[section].pop(setting)
         if interval != values.get(label, default) or cfg["network"]["warm_up_s"] != 900:
             raise ValueError(f"Incorrect parameter or warm-up in {path}")
         if cfg["run"].pop("policy") != policy or cfg != references.setdefault(seed, cfg):
