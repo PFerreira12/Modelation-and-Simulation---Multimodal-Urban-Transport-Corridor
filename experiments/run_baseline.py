@@ -36,8 +36,9 @@ def command(out, label, policy, demand, seed):
     return args
 
 
-def validate(rows):
-    expected = set(plan())
+def validate(rows, expected=None):
+    if expected is None:
+        expected = set(plan())
     actual = {(r["label"], r["policy"], r["demand"], r["seed"]) for r in rows}
     if actual != expected or len(rows) != len(expected):
         raise ValueError("Missing, duplicate or unexpected runs")
@@ -47,9 +48,9 @@ def validate(rows):
             raise ValueError(f"Invalid baseline run: {row}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+def run_batch(description, default_out, jobs, make_command):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--out", type=Path, default=default_out)
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     args = parser.parse_args()
     if args.jobs < 1:
@@ -58,11 +59,11 @@ def main():
         parser.error("Choose an empty --out directory to preserve previous results")
     subprocess.run([sys.executable, "-m", "src.simulation.build_demand"], check=True)
     args.out.mkdir(parents=True, exist_ok=True)
-    jobs = list(plan())
+    jobs = list(jobs)
     # Each libsumo instance needs its own process. Threads only wait on the CLI.
     with ThreadPoolExecutor(args.jobs) as pool:
         futures = {
-            pool.submit(subprocess.run, command(args.out, *job), capture_output=True,
+            pool.submit(subprocess.run, make_command(args.out, *job), capture_output=True,
                         text=True, env={**os.environ, "OPENBLAS_NUM_THREADS": "1"}): job
             for job in jobs
         }
@@ -77,12 +78,16 @@ def main():
                 future.cancel()
 
     rows = summarise(args.out)
-    validate(rows)
+    validate(rows, set(jobs))
     with (args.out / SUMMARY_FILE).open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
     print(f"{len(rows)} runs, {sum(r['teleports'] for r in rows)} teleports")
+
+
+def main():
+    run_batch(__doc__, DEFAULT_OUT, plan(), command)
 
 
 if __name__ == "__main__":
