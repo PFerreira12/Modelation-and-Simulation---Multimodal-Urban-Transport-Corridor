@@ -9,6 +9,7 @@ matplotlib==3.11.2
 PyYAML==6.0.3
 pytest==9.2.0
 eclipse-sumo==1.28.0
+sumo-data==1.28.0
 traci==1.28.0
 sumolib==1.28.0
 libsumo==1.28.0

@@ -3,7 +3,6 @@
 The model simulates about 3 km of Avenida da Boavista in Porto and compares three traffic-signal policies. This page follows the ODD protocol (Overview, Design concepts, Details; [Grimm et al. 2020](https://jasss.soc.surrey.ac.uk/23/2/7.html)).
 
 - **[A]** marks an assumption: a value or a rule that we chose without a source.
-- **[TBD]** marks a number that will be filled in after the final check.
 - Sections 1 to 7 are the seven ODD elements. Sections 8 to 10 add how the model was checked, its limitations and its results.
 
 The model has two parts that run together:
@@ -36,8 +35,8 @@ The model compares policies under equal conditions. It does not predict real tra
 We use these patterns to judge whether the model is good enough for that purpose:
 
 - With S0, the coupled model gives exactly the same trips as SUMO alone.
-- Under S0 at peak, traffic should flow without gridlock. Seeds with teleports (section 9): **[TBD]** of 10.
-- Under S0 at peak, the speed on the corridor should be close to the average rush-hour speed in Porto, 22 km/h (TomTom 2025). The model gives **[TBD]** km/h. This is a plausibility check, not a calibration.
+- Under S0 at peak, traffic should flow without gridlock. Seeds with teleports (section 9): 0 of 10.
+- Under S0 at peak, the speed on the corridor should be close to the average rush-hour speed in Porto, 22 km/h (TomTom 2025). The model gives 25.8 km/h (car trips longer than 2 km), somewhat faster. This is a plausibility check, not a calibration.
 
 ## 2. Entities, state variables and scales
 
@@ -97,7 +96,7 @@ The order of the agents does not matter. The policy sees all buses at once, and 
 - **Learning.** None.
 - **Prediction.** The arrival time of a bus at a signal is estimated from its distance and current speed (7.2).
 - **Sensing.** Mesa knows the exact position and speed of every bus **[A]**. Real detectors are less precise. Queues are only seen up to 150 m from the stop line.
-- **Interaction.** Two buses that need opposite greens compete for the signal. Controllers influence each other only through the traffic they let pass.
+- **Interaction.** A priority for one bus blocks the next priority at the same intersection for 90 s, so buses take opportunities from each other. In S2, two buses that need opposite greens also compete directly. Controllers influence each other only through the traffic they let pass.
 - **Stochasticity.** Four things are random: when cars arrive, how drivers behave, the initial delay of each bus and its passengers. All of them depend on the seed and none on the policy. For the same seed, the three policies get the same vehicles, planned for the same times, so they are compared in pairs. Bus departures are the same for all seeds.
 - **Collectives.** The lights of one signal group act as one.
 - **Observation.** Each run records trips, queues, bus delays, every priority decision and every signal change ([output_schema.md](output_schema.md)). The main measure is *time loss*: the time lost by driving slower than the ideal speed. The time at bus stops and the time a vehicle waits to enter the network do not count.
@@ -226,28 +225,39 @@ Automated tests in `tests/` check the points below. The second and third run on 
 - How often S2 acts at peak depends mostly on the assumed initial delay. We therefore report S2 with and without it.
 - Buses always stop for 20 s. Passengers do not change the time at stops.
 - Pedestrians are not simulated. Their green time is kept, whether somebody crosses or not.
-- An early green can do little for buses on the avenue. At several intersections the side street already has the shortest green that pedestrians allow.
-- The queue condition of S2 matters almost only at one intersection (G17), because the other queues stay short at these demand levels.
-- SUMO removes a vehicle that is stuck for 300 s and puts it back further ahead (a *teleport*). We count teleports and report them. One known cause is two buses side by side at the Rotunda, each needing the lane of the other.
+- An early green can do little for buses on the avenue. At several intersections the side street already has the shortest green that pedestrians allow. It works mainly at the Rotunda.
+- The queue condition of S2 matters almost only at one intersection (G17), because the queues that would have to wait at the others stay short at these demand levels.
+- SUMO removes a vehicle that is stuck for 300 s and puts it back further ahead (a *teleport*). We count teleports and report them. One known cause is two buses side by side at the Rotunda, each needing the lane of the other. The only teleport of the final check was a bus in the wrong lane at that place.
 
-## 10. Findings to report
+## 10. Findings
 
-To be completed after the final check: 3 policies, 3 demand levels, 10 paired seeds, plus S2 without initial delay.
+Final check: 3 policies, 3 demand levels and 10 paired seeds, plus S2 without initial delay (120 runs). Trips that start in the warm-up are left out. The values are means over the seeds, with 95 % intervals. No run had a signal conflict.
 
-| Time saved per trip against S0 (s, mean and 95 % interval) | low | normal | peak |
+| Time per trip (s) | low | normal | peak |
 |---|---|---|---|
-| Buses, S1 | **[TBD]** | **[TBD]** | **[TBD]** |
-| Buses, S2 | **[TBD]** | **[TBD]** | **[TBD]** |
-| Buses, S2 without initial delay | same as S2 | **[TBD]** | **[TBD]** |
-| Cars, S1 | **[TBD]** | **[TBD]** | **[TBD]** |
-| Cars, S2 | **[TBD]** | **[TBD]** | **[TBD]** |
+| Buses, time lost under S0 | 63.2 | 69.5 | 76.6 |
+| Buses, saved by S1 | 12.2 ± 1.6 | 14.1 ± 1.4 | 14.8 ± 2.1 |
+| Buses, saved by S2 | 1.5 ± 1.1 | 4.6 ± 1.8 | 10.6 ± 2.4 |
+| Buses, saved by S2 without initial delay | same as S2 | 3.8 ± 1.3 | 3.4 ± 2.1 |
+| Cars, time lost under S0 | 86.0 | 94.0 | 100.1 |
+| Cars, saved by S1 | 7.2 ± 1.0 | 6.4 ± 1.0 | 6.2 ± 1.3 |
+| Cars, saved by S2 | 0.4 ± 0.2 | 1.1 ± 0.7 | 3.0 ± 0.8 |
+| Cars, saved by S2 without initial delay | same as S2 | 0.8 ± 0.5 | 0.7 ± 1.1 |
 
-Seeds with teleports, S0 / S1 / S2: low **[TBD]**, normal **[TBD]**, peak **[TBD]**.
+| Per run | low | normal | peak |
+|---|---|---|---|
+| Priorities, S1 | 185 | 188 | 186 |
+| Priorities, S2 | 19 | 44 | 128 |
+| Priorities, S2 without initial delay | same as S2 | 18 | 20 |
+| Seeds with teleports, S0 / S1 / S2 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 |
 
-- **S1 against S2 at peak.** In our trial runs S1 was better for buses and for cars. Final difference: **[TBD]** s for buses and **[TBD]** s for cars. S2 was not adjusted to change this. It may pay off at higher demand, which we have not tested.
-- **Not every bus gains.** Under S1, **[TBD]** buses get slower for every 10 that get faster.
-- **Side streets.** Streets where cars clearly lose time under S1: **[TBD]**. Under S2: **[TBD]**.
-- **One corrected signal.** A light at the exit from the Rotunda to Rua de Nossa Senhora de Fátima was timed as a side street, and we corrected it. Cars leaving by that street save **[TBD]** s. Cars entering from it lose **[TBD]** s more than before, because its pedestrian crossings now stop them.
+- **S1 against S2.** S1 is better for buses and for cars at all three levels. At peak the difference is 4.2 ± 1.8 s for buses and 3.1 ± 1.2 s for cars. S2 was not adjusted to change this.
+- **Why S2 comes closer at peak.** More buses start late there. Without initial delay, S1 is 11.4 ± 3.2 s better for buses at peak, about the same as at low demand (10.7 ± 1.5 s). Higher demand was not tested.
+- **Fewer interventions.** At peak, S2 keeps 71 % of the time that S1 saves for buses, with 68 % of its priorities. At normal demand it keeps 33 % with 24 %, and at low demand 12 % with 10 %.
+- **Competition between two buses (S2).** Two buses needed opposite greens and one of them got priority 1.2 times per run at low, 4.2 at normal and 9.6 at peak demand; both were late enough to ask only 0, 0 and 2.9 times.
+- **Not every bus gains.** Under S1, for every 10 buses that get faster, 3.7 get slower at low, 4.0 at normal and 4.5 at peak demand.
+- **Side streets.** We compared the whole trip of the cars that enter from each street. Under S1, cars from most streets save time. Cars from Rua de Agramonte clearly lose time under S1 at low (4.4 ± 1.6 s) and normal demand (5.2 ± 2.0 s), in all 10 seeds. Under S2 they lose at normal (2.3 ± 2.3 s) and peak demand (3.6 ± 2.6 s), and cars from Rua de Nossa Senhora de Fátima lose at low demand (2.1 ± 2.0 s). We compared about 20 streets at 3 levels, so one or two small losses per policy can be chance.
+- **One corrected signal.** A light at the exit from the Rotunda to Rua de Nossa Senhora de Fátima was timed as a side street, and we corrected it. Its pedestrian crossings now stop the cars that enter from that street. Under S0 at peak, these cars lose 120 s per trip, and cars leaving by that street lose 105 s. All runs use the corrected signal, so they do not show the change itself.
 
 ## References
 

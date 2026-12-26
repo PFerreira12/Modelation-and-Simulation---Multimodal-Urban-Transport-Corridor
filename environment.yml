@@ -2,7 +2,7 @@
 # Create:  conda env create -f environment.yml
 # Update:  conda env update -f environment.yml --prune
 # Versions are pinned to what the team runs, so that SUMO behaviour and results are identical on every machine.
-# eclipse-sumo ships the sumo and netconvert binaries; traci, sumolib and libsumo must have the same version.
+# eclipse-sumo ships the sumo and netconvert binaries; sumo-data, traci, sumolib and libsumo must have the same version.
 # libsumo is optional at run time (backend: libsumo in config/scenarios.yaml): same results as traci, faster.
 name: ms-corridor
 channels:
@@ -19,6 +19,7 @@ dependencies:
       - PyYAML==6.0.3
       - pytest==9.2.0
       - eclipse-sumo==1.28.0
+      - sumo-data==1.28.0
       - traci==1.28.0
       - sumolib==1.28.0
       - libsumo==1.28.0
