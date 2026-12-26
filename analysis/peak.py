@@ -33,7 +33,7 @@ def collect_peak(baseline, trials, jobs, setting, values, default, extra=None, *
             raise ValueError(f"Inconsistent trip counts in {path}")
         if extra:
             stats.update(extra(path, interval, row["priorities"]))
-        rows.append({**row, **stats, setting: int(interval)})
+        rows.append({**row, **stats, setting: values.get(label, default)})
     validate(rows, set(controls).union(jobs))
     return pd.DataFrame(rows)
 
