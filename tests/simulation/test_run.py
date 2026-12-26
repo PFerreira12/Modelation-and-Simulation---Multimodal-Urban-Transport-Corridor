@@ -10,13 +10,22 @@ from src.model.config import load_network_config, load_scenario_config
 from src.simulation.run import main, run_once
 
 
-def test_undeclared_demand_level_is_rejected_before_sumo_starts(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "demand, error, message",
+    [
+        ("extreme", ValueError, "Unknown demand 'extreme'"),
+        ("low", FileNotFoundError, "toy_low.rou.xml"),  # declared, but the toy has no such file
+    ],
+)
+def test_demand_without_routes_is_rejected_before_sumo_starts(
+    tmp_path: Path, demand: str, error: type[Exception], message: str
+) -> None:
     scenario = load_scenario_config()
     network = load_network_config("toy", scenario.networks_dir)
-    with pytest.raises(ValueError, match="Unknown demand 'low'"):
+    with pytest.raises(error, match=message):
         run_once(
             policy_name="fixed",
-            demand="low",
+            demand=demand,
             seed=1,
             network=network,
             scenario=scenario,

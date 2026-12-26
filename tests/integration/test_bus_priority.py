@@ -11,6 +11,7 @@ import pytest
 from src.integration.traci_adapter import TraciAdapter
 from src.model.config import ScenarioConfig, load_network_config
 from src.model.types import SignalCommand
+from src.simulation.build_demand import route_file
 from src.simulation.outputs import BUS_TRIPS_FILE, POLICY_LOG_FILE
 from src.simulation.run import run_once
 from src.simulation.signal_audit import SIGNAL_RECORD_FILE, read_signal_record
@@ -46,7 +47,7 @@ def test_phase_duration_command_moves_the_next_switch_by_exactly_the_change(
     network = load_network_config("toy", scenario.networks_dir)
     command = build_sumo_command(
         network,
-        demand="normal",
+        route_file=route_file(network, scenario.demand["normal"], 1),
         seed=1,
         out_dir=tmp_path,
         sumo_binary=scenario.sumo_binary,

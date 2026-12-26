@@ -4,7 +4,7 @@
 
 name: toy
 sumocfg: tests/fixtures/toy_corridor/toy.sumocfg
-# Demand route file per run. Placeholders: {demand} (normal/peak) and {seed}.
+# Own route files (normal and peak only). They replace the demand levels of config/scenarios.yaml.
 route_file: tests/fixtures/toy_corridor/toy_{demand}.rou.xml
 step_length_s: 0.5               # SUMO step length = Mesa step length
 end_s: 1800                      # simulation horizon (s)

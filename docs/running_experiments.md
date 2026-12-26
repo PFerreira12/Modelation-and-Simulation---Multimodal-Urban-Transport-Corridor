@@ -61,13 +61,13 @@ Runs are independent processes, so several can run in parallel (one per CPU core
 | `toy` | `config/networks/toy.yaml`, files in `tests/fixtures/toy_corridor/` | Development and tests only. **Never report its results.** |
 | `boavista` | `config/networks/boavista.yaml`, Gabriel's network | **Provisional.** The current network has no signalised intersections (see the file header), so S1/S2 results are not meaningful yet. Usable for runtime checks only. |
 
-**Demand for `boavista` (interim).** The route files are generated, not committed. Create them once (and again after Gabriel changes his generator):
+**Demand for `boavista`.** The route files are generated, not committed. Create them once, and again after changing a `car_scale` or updating the network (a run stops and shows this command if they are missing or outdated):
 
 ```
-python -m src.simulation.interim_demand --scale normal=0.6 --scale peak=0.7
+python -m src.simulation.build_demand --network boavista
 ```
 
-This runs Gabriel's `make_routes.py` on a copy of his inputs and writes `data/demand/boavista/boavista_{normal,peak}.rou.xml` plus a `manifest.json` with the scales used. The scales are placeholders (team question Q3). Pedro's own demand generator can replace these files: the network configuration only needs `route_file:` to point at a file per demand level, with an optional `{seed}` placeholder.
+The levels are in `config/scenarios.yaml` (`demand:`). To use your own route file for a level, give it `route_file:` instead of `car_scale:`; `{seed}` in the path is replaced by the run seed.
 
 Note: Gabriel's flows use `vehsPerHour` (evenly spaced insertions). With these files, the seed changes driver behaviour but not the arrival pattern (team question Q2).
 

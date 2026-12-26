@@ -30,6 +30,7 @@ from src.model.corridor_model import CorridorModel
 from src.model.policies import POLICY_NAMES, build_policy
 from src.model.signal_groups import GroupPlan, QueueDetector, build_plan, check_in_step
 from src.model.types import BusTripRecord, PolicyLogRecord, StopVisitRecord
+from src.simulation.build_demand import route_file
 from src.simulation.outputs import (
     BUS_STOPS_FILE,
     BUS_TRIPS_FILE,
@@ -87,10 +88,14 @@ def run_once(
 
     Raises:
         ValueError: If the demand level is not declared in the scenario configuration.
+        FileNotFoundError: If the route file or the timetable does not exist.
         UnsafeSignalsError: If the signal audit found a violation. The outputs are written first.
     """
-    if demand not in scenario.demand_levels:
-        raise ValueError(f"Unknown demand {demand!r}; expected one of {scenario.demand_levels}.")
+    if demand not in scenario.demand:
+        raise ValueError(f"Unknown demand {demand!r}; expected one of {list(scenario.demand)}.")
+    # Both are checked first, so that a missing file stops the run before anything is written.
+    routes = route_file(network, scenario.demand[demand], seed)
+    timetable = network.buses.timetable(demand)
     horizon_s = network.end_s if end_s is None else end_s
     out_dir = out_root / f"{policy_name}_{demand}_{seed}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -109,7 +114,7 @@ def run_once(
         extra_files = [*extra_files, request_file]
     command = build_sumo_command(
         network,
-        demand=demand,
+        route_file=routes,
         seed=seed,
         out_dir=out_dir,
         sumo_binary=scenario.sumo_binary,
@@ -117,7 +122,6 @@ def run_once(
         extra_additional_files=extra_files,
     )
     policy = build_policy(policy_name, scenario)
-    timetable = network.buses.timetable(demand)  # fails before SUMO starts if the file is missing
     started = time.perf_counter()
     with TraciAdapter(
         command,
@@ -161,7 +165,8 @@ def run_once(
             "demand": demand,
             "seed": seed,
             "network": network.name,
-            "route_file": str(network.route_file(demand, seed)),
+            "demand_level": dataclasses.asdict(scenario.demand[demand]),
+            "route_file": str(routes),
             "step_length_s": network.step_length_s,
             "end_s": horizon_s,
             "backend": scenario.backend,
@@ -246,7 +251,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(description="Run one corridor simulation (SUMO + Mesa).")
     parser.add_argument("--policy", required=True, choices=POLICY_NAMES)
-    parser.add_argument("--demand", required=True, help="demand level, e.g. normal, peak")
+    parser.add_argument("--demand", required=True, help="demand level, e.g. low, normal, peak")
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--network", help="network config name (default: from scenarios.yaml)")
     parser.add_argument("--config", type=Path, default=DEFAULT_SCENARIO_FILE)

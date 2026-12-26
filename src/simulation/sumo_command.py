@@ -25,7 +25,7 @@ DETECTORS_OUTPUT_FILE = "detectors.xml"
 def build_sumo_command(
     network: NetworkConfig,
     *,
-    demand: str,
+    route_file: Path,
     seed: int,
     out_dir: Path,
     sumo_binary: str,
@@ -35,8 +35,8 @@ def build_sumo_command(
     """Return the SUMO command line for one run.
 
     Args:
-        network: Network ID contract (sumocfg, route file pattern, step length).
-        demand: Demand level name, used to pick the route file.
+        network: Network ID contract (sumocfg, step length).
+        route_file: Vehicles of this run; replaces the route file named in the sumocfg.
         seed: Run seed, passed to SUMO's random number generator.
         out_dir: Folder for SUMO's output files.
         sumo_binary: Name or path of the headless SUMO executable.
@@ -47,15 +47,7 @@ def build_sumo_command(
 
     Returns:
         The command as a list of arguments, binary first.
-
-    Raises:
-        FileNotFoundError: If the route file for this demand and seed does not exist.
     """
-    route_file = network.route_file(demand, seed)
-    if not route_file.is_file():
-        raise FileNotFoundError(
-            f"Route file not found for demand={demand!r}, seed={seed}: {route_file}"
-        )
     out_dir = out_dir.resolve()
     additional: list[str] = []
     if extra_additional_files:

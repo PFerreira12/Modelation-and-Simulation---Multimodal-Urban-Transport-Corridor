@@ -6,7 +6,7 @@ Every run of `python -m src.simulation.run` writes one folder:
 results/raw/<policy>_<demand>_<seed>/
 ```
 
-for example `results/raw/bus_priority_peak_7/`. The policy is `fixed` (S0), `bus_priority` (S1) or `conditional` (S2). The demand is `normal` or `peak`.
+for example `results/raw/bus_priority_peak_7/`. The policy is `fixed` (S0), `bus_priority` (S1) or `conditional` (S2). The demand is a level of `demand:` in `config/scenarios.yaml`: `low`, `normal` or `peak`.
 
 Units everywhere: seconds (s), metres (m), metres per second (m/s), vehicles (veh), passengers (pax). Times are simulation times in seconds from the start of the run. In CSV files an empty cell means "unknown / not applicable", and floats are rounded to 3 decimals.
 
@@ -109,8 +109,8 @@ One row per bus trip that finished before the horizon. The number of buses still
 | `entry_time_s` | s | Actual insertion time (= tripinfo `depart`). |
 | `exit_time_s` | s | Time the bus left the network (= tripinfo `arrival`). |
 | `travel_time_s` | s | `exit_time_s - entry_time_s` (= tripinfo `duration`). |
-| `planned_travel_time_s` | s | Reference travel time of the line from the timetable; empty without a reference. |
-| `total_delay_s` | s | `exit_time_s - (planned_departure_s + planned_travel_time_s)`: positive = late. Empty without a reference. **Reference deviation** for buses in absolute terms; divide by `planned_travel_time_s` for %. |
+| `planned_travel_time_s` | s | Reference travel time of the line from the timetable; empty without a reference. **Always empty on the Boavista network**: its timetable has times for the stops only. |
+| `total_delay_s` | s | `exit_time_s - (planned_departure_s + planned_travel_time_s)`: positive = late. Empty without a reference, so **always empty on the Boavista network**; use `schedule_delay_s` in `bus_stops.csv` or `timeLoss` in `tripinfo.xml` there. |
 | `stops_served` | | Number of stops where the bus dwelt. |
 | `load_pax` | pax | Passengers on board (constant per line type for now; empty if unknown). Use for passenger-weighted travel time. |
 
@@ -129,7 +129,7 @@ One row per completed bus stop visit, in order of departure.
 |---|---|---|
 | `bus_id`, `line_id`, `line_type` | | As in `bus_trips.csv`. |
 | `stop_id` | | SUMO bus stop ID. |
-| `planned_arrival_s` | s | Reference arrival time at this stop; empty without a reference. |
+| `planned_arrival_s` | s | Reference arrival time at this stop; empty without a reference. On the Boavista network the reference is **synthetic, not the STCP timetable** (see below). |
 | `arrival_s`, `departure_s` | s | Actual arrival at and departure from the stop. |
 | `dwell_s` | s | `departure_s - arrival_s`. |
 | `schedule_delay_s` | s | `arrival_s - planned_arrival_s`: positive = late; empty without a reference. |
@@ -142,7 +142,9 @@ bus_id,line_id,line_type,stop_id,planned_arrival_s,arrival_s,departure_s,dwell_s
 bus_L1.0,L1,bus,stop_EB_1,79.75,58.0,78.0,20.0,-21.75,40
 ```
 
-Passenger columns (boarded, alighted, waiting, left behind) will be added if the passenger/dwell model is built. Columns are only ever added at the end, never renamed.
+**Reference times on the Boavista network.** They come from the `until` times in Gabriel's bus routes, which SUMO took from a run with one bus per line and no cars. A delay of 60 s therefore means "60 s later than in that run", not "60 s behind the STCP timetable". Buses are not held at stops, so an early bus stays early (negative values). `python -m src.simulation.build_demand --network boavista` writes the times to `data/demand/boavista/timetable.csv`.
+
+Columns are only ever added at the end, never renamed.
 
 ### `policy_log.csv`
 
@@ -180,6 +182,7 @@ Everything needed to reproduce or audit the run:
 | Key | Meaning |
 |---|---|
 | `policy`, `demand`, `seed`, `network` | The run's identity. |
+| `demand_level` | Definition of the demand level at the time of the run: its `car_scale`, or its own `route_file`. |
 | `route_file` | Demand file used (identical across policies for the same demand and seed: paired comparison). |
 | `step_length_s`, `end_s` | Simulation step and horizon (s). |
 | `backend` | `traci` or `libsumo` (same results; libsumo is faster). |
@@ -207,4 +210,4 @@ Everything needed to reproduce or audit the run:
 
 ## Measurement window
 
-The network starts empty. Discard the warm-up period before computing KPIs. The warm-up length is to be decided from pilot runs, for example with Welch's method on `summary.xml`. The toy runs 0-1800 s. Gabriel's current demand runs 0-4500 s, with 0-900 s at reduced flow as warm-up.
+The network starts empty. Discard the warm-up period before computing KPIs. The warm-up length is to be decided from pilot runs, for example with Welch's method on `summary.xml`. The toy runs 0-1800 s. The Boavista demand runs 0-4500 s, with 0-900 s at reduced flow as warm-up.

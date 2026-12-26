@@ -2,7 +2,8 @@
 
 Two kinds of files are read:
 
-- ``config/scenarios.yaml``: settings shared by every run (SUMO binary, folders, demand levels).
+- ``config/scenarios.yaml``: settings shared by every run (SUMO binary, folders, demand levels,
+  policies).
 - ``config/networks/<name>.yaml``: the ID contract of one SUMO network (files, step length,
   horizon). Switching from the toy corridor to the real network means choosing another file.
   It points to ``config/signals/<name>.yaml``, which lists the network's signal groups and
@@ -42,7 +43,7 @@ class ScenarioConfig:
         default_network: Network used when the CLI gets no ``--network``.
         networks_dir: Folder holding the ``<name>.yaml`` network files.
         results_dir: Root folder for run outputs.
-        demand_levels: Allowed demand level names, for example ``("normal", "peak")``.
+        demand: Demand levels by name, for example ``"peak"``.
         queue: Queue definition (detector thresholds).
         detection: When a bus requests priority.
         safety: Safety envelope of the signal-group controllers.
@@ -54,11 +55,27 @@ class ScenarioConfig:
     default_network: str
     networks_dir: Path
     results_dir: Path
-    demand_levels: tuple[str, ...]
+    demand: dict[str, DemandLevel]
     queue: QueueSettings
     detection: DetectionParams
     safety: SafetyParams
     conditional: ConditionalParams
+
+
+@dataclass(frozen=True)
+class DemandLevel:
+    """One demand level: either a generated route file or an existing one.
+
+    Attributes:
+        name: Name used on the command line and in the output folder.
+        car_scale: Multiplier of the car demand given to Gabriel's route generator, or ``None``.
+        route_file: Path of an existing route file, or ``None``. ``{seed}`` in the path is replaced
+            by the run seed.
+    """
+
+    name: str
+    car_scale: float | None
+    route_file: str | None
 
 
 @dataclass(frozen=True)
@@ -148,8 +165,8 @@ class BusSettings:
         vtypes: SUMO vehicle type ID -> line type. Vehicles of other types are not bus agents.
         load_pax: On-board load per line type (pax), ``None`` if unknown. Constant for now;
             the StopAgent will replace it (decision D6).
-        timetable_pattern: Reference timetable CSV path with a ``{demand}`` placeholder (one
-            file per demand level), ``None`` if not available yet (decision D2).
+        timetable_pattern: Path of the reference timetable (CSV), ``None`` if there is none.
+            ``{demand}`` in the path is replaced by the level name.
     """
 
     vtypes: dict[str, LineType]
@@ -166,13 +183,17 @@ class BusSettings:
             The timetable.
 
         Raises:
-            FileNotFoundError: If a pattern is configured but the file for this level is missing.
+            FileNotFoundError: If a timetable is configured but its file is missing.
         """
         if self.timetable_pattern is None:
             return ReferenceTimetable()
         path = _resolve(self.timetable_pattern.format(demand=demand))
         if not path.is_file():
-            raise FileNotFoundError(f"Reference timetable not found for demand={demand!r}: {path}")
+            raise FileNotFoundError(
+                f"Reference timetable not found for demand {demand!r}: {path}\n"
+                "Check 'timetable' in the network configuration. On the real network the file is "
+                "written by: python -m src.simulation.build_demand"
+            )
         return ReferenceTimetable.from_csv(path)
 
 
@@ -183,7 +204,8 @@ class NetworkConfig:
     Attributes:
         name: Short network name, for example ``"toy"``.
         sumocfg: SUMO configuration file.
-        route_file_pattern: Route file path with optional ``{demand}`` and ``{seed}`` placeholders.
+        route_file_pattern: Path of the network's own route files, with optional ``{demand}`` and
+            ``{seed}`` placeholders. ``None`` if they come from the demand levels of the scenario.
         step_length_s: SUMO step length in seconds; one Mesa step lasts the same time.
         end_s: Simulation horizon in seconds.
         buses: Bus recognition and assumptions.
@@ -193,7 +215,7 @@ class NetworkConfig:
 
     name: str
     sumocfg: Path
-    route_file_pattern: str
+    route_file_pattern: str | None
     step_length_s: float
     end_s: float
     buses: BusSettings
@@ -203,18 +225,6 @@ class NetworkConfig:
     def light_ids(self) -> list[str]:
         """IDs of all lights in the controlled groups."""
         return [light.tls_id for group in self.groups for light in group.lights]
-
-    def route_file(self, demand: str, seed: int) -> Path:
-        """Return the route file for one demand level and seed.
-
-        Args:
-            demand: Demand level name.
-            seed: Run seed.
-
-        Returns:
-            Absolute path of the route file.
-        """
-        return _resolve(self.route_file_pattern.format(demand=demand, seed=seed))
 
 
 def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
@@ -231,9 +241,9 @@ def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
     """
     data = _read_yaml(path)
     simulation = _require(data, "simulation", path)
-    levels = _require(data, "demand_levels", path)
-    if not isinstance(levels, list) or not levels:
-        raise ConfigError(f"{path}: 'demand_levels' must be a non-empty list.")
+    demand = _require(data, "demand", path)
+    if not isinstance(demand, dict) or not demand:
+        raise ConfigError(f"{path}: 'demand' must list at least one demand level.")
     queue = _require(data, "queue", path)
     detection = _require(data, "detection", path)
     safety = _require(data, "safety", path)
@@ -247,7 +257,7 @@ def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
         default_network=str(_require(simulation, "default_network", path)),
         networks_dir=_resolve(_require(simulation, "networks_dir", path)),
         results_dir=_resolve(_require(simulation, "results_dir", path)),
-        demand_levels=tuple(str(level) for level in levels),
+        demand={str(name): _demand_level(str(name), demand[name], path) for name in demand},
         queue=QueueSettings(
             detector_period_s=_positive_float(queue, "detector_period_s", path),
             halting_speed_mps=_positive_float(queue, "halting_speed_mps", path),
@@ -297,7 +307,7 @@ def load_network_config(name: str, networks_dir: Path) -> NetworkConfig:
     network = NetworkConfig(
         name=str(_require(data, "name", path)),
         sumocfg=_resolve(_require(data, "sumocfg", path)),
-        route_file_pattern=str(_require(data, "route_file", path)),
+        route_file_pattern=str(data["route_file"]) if "route_file" in data else None,
         step_length_s=_positive_float(data, "step_length_s", path),
         end_s=_positive_float(data, "end_s", path),
         buses=_bus_settings(_require(data, "buses", path), path),
@@ -357,6 +367,16 @@ def _approach(data: dict[str, Any], path: Path) -> Approach:
     if not detectors or not all(detector.lanes for detector in detectors):
         raise ConfigError(f"{path}: approach {approach_id!r} needs at least one lane.")
     return Approach(approach_id, int(_require(data, "phase", path)), detectors)
+
+
+def _demand_level(name: str, data: dict[str, Any], path: Path) -> DemandLevel:
+    if not isinstance(data, dict) or ("car_scale" in data) == ("route_file" in data):
+        raise ConfigError(f"{path}: demand level {name!r} needs either car_scale or route_file.")
+    return DemandLevel(
+        name=name,
+        car_scale=_positive_float(data, "car_scale", path) if "car_scale" in data else None,
+        route_file=str(data["route_file"]) if "route_file" in data else None,
+    )
 
 
 def _controlled_groups(data: dict[str, Any], path: Path) -> tuple[SignalGroup, ...]:

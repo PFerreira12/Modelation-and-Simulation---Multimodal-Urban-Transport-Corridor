@@ -3,7 +3,7 @@
 
 name: boavista
 sumocfg: gabriel_sumo_osm/boavista.sumocfg
-route_file: gabriel_sumo_osm/boavista.rou.xml   # shipped AM-peak routes, the same for every demand level for now
+# The vehicles come from the demand levels in config/scenarios.yaml.
 step_length_s: 0.5               # as in Gabriel's sumocfg
 end_s: 4500                      # 0-900 s warm-up (exclude from results), 900-4500 s = analysis hour
 signals: config/signals/boavista.yaml   # signal groups and queue detectors, generated from the network
@@ -15,3 +15,5 @@ buses:
     bus: bus                     # MetroBus is not in this network
   load_pax:
     bus: null
+  # Written by `python -m src.simulation.build_demand --network boavista`. Synthetic, not STCP data.
+  timetable: data/demand/boavista/timetable.csv

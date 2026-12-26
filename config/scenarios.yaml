@@ -10,9 +10,18 @@ simulation:
   networks_dir: config/networks
   results_dir: results/raw       # each run writes results_dir/<policy>_<demand>_<seed>/
 
-# Normal = 13:00-16:00, Peak = 16:30-19:30 (André, 2026-11-10). No Low level: low-demand hours are
-# night hours without buses. Deviation from the proposal (Low/Normal/Peak), justified in the paper.
-demand_levels: [normal, peak]
+# Demand levels. Each level needs ONE of:
+#   car_scale: X      Gabriel's route generator at this scale. 1.0 = car volume derived from city data
+#                     (gabriel_sumo_osm/REPORT.md, D-2). After changing it, run
+#                     `python -m src.simulation.build_demand --network boavista` again.
+#   route_file: path  your own SUMO route file, used as it is; "{seed}" in the path becomes the run seed.
+#                     Leave out "until" at bus stops, or SUMO holds early buses there.
+# All three levels are scalings of the same AM-peak pattern (07:45-09:00), not different times of day.
+# Buses run at the same frequency at every level.
+demand:
+  low: {car_scale: 0.24}         # assumption: 60 % of the peak level
+  normal: {car_scale: 0.32}      # assumption: 80 % of the peak level
+  peak: {car_scale: 0.40}        # level shipped with the network (REPORT.md, D-2)
 
 # Single queue definition for policies (S2) and KPIs: vehicles in the jam on a lane-area (E2)
 # detector, on the busiest lane of the approach. Detectors are laid out in config/signals/. Thresholds = SUMO 1.28 defaults, verified on

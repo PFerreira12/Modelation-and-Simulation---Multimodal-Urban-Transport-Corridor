@@ -11,6 +11,7 @@ import pytest
 
 from src.integration.traci_adapter import TraciAdapter
 from src.model.config import ScenarioConfig, load_network_config
+from src.simulation.build_demand import route_file
 from src.simulation.run import prepare_detectors
 from src.simulation.sumo_command import DETECTORS_OUTPUT_FILE, build_sumo_command
 
@@ -26,7 +27,7 @@ def test_live_queues_match_detector_output(
     detectors = [d for g in network.groups for a in g.approaches for d in a.detectors]
     command = build_sumo_command(
         network,
-        demand="peak",
+        route_file=route_file(network, scenario.demand["peak"], 4),
         seed=4,
         out_dir=tmp_path,
         sumo_binary=scenario.sumo_binary,

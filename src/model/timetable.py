@@ -1,7 +1,7 @@
 """Reference timetable used to measure bus schedule delay.
 
-The file format is fixed now; real values come later (decision D2 in claude/DECISIONS.md:
-the team will measure average running times per line and stop). CSV columns:
+On the real network the file is written by ``src/simulation/build_demand.py`` and is synthetic.
+CSV columns:
 
 - ``line_id``: SUMO line ID (vehicle attribute ``line``).
 - ``checkpoint``: a SUMO bus stop ID, or ``END`` for the moment the bus leaves the network.

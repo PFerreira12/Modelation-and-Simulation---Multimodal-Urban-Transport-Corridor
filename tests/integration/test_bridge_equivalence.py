@@ -19,6 +19,7 @@ from src.model.config import (
     ScenarioConfig,
     load_network_config,
 )
+from src.simulation.build_demand import route_file
 from src.simulation.outputs import POLICY_LOG_FILE
 from src.simulation.run import run_once
 from src.simulation.sumo_command import TRIPINFO_FILE, build_sumo_command
@@ -35,7 +36,7 @@ def _native_trips(
     out_dir.mkdir(parents=True)
     command = build_sumo_command(
         network,
-        demand="normal",
+        route_file=route_file(network, scenario.demand["normal"], seed),
         seed=seed,
         out_dir=out_dir,
         sumo_binary=scenario.sumo_binary,

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from src.model.config import (
+    DEFAULT_SCENARIO_FILE,
     REPO_ROOT,
     ConfigError,
     load_network_config,
@@ -39,29 +40,38 @@ def _network_file(
 
 def test_repository_scenario_config_loads() -> None:
     scenario = load_scenario_config()
-    assert scenario.demand_levels == ("normal", "peak")
+    assert list(scenario.demand) == ["low", "normal", "peak"]
     assert scenario.networks_dir == REPO_ROOT / "config" / "networks"
 
 
-def test_toy_network_config_loads_and_resolves_route_files() -> None:
-    scenario = load_scenario_config()
-    network = load_network_config("toy", scenario.networks_dir)
+@pytest.mark.parametrize(
+    "demand, message",
+    [
+        ("{}", "at least one"),
+        ("{peak: {}}", "either car_scale or route_file"),
+        ("{peak: {car_scale: 0.4, route_file: r.xml}}", "either car_scale or route_file"),
+        ("{peak: 0.4}", "either car_scale or route_file"),
+        ("{peak: {car_scale: 0}}", "car_scale"),
+    ],
+)
+def test_invalid_demand_levels_are_rejected(tmp_path: Path, demand: str, message: str) -> None:
+    text = DEFAULT_SCENARIO_FILE.read_text(encoding="utf-8")
+    config = tmp_path / "scenarios.yaml"
+    config.write_text(text.replace("\ndemand:", "\nold_demand:") + f"\ndemand: {demand}\n", "utf-8")
+    with pytest.raises(ConfigError, match=message):
+        load_scenario_config(config)
+
+
+def test_toy_network_config_loads() -> None:
+    network = load_network_config("toy", load_scenario_config().networks_dir)
     assert network.step_length_s == 0.5
     assert network.sumocfg.is_file()
-    for level in scenario.demand_levels:
-        assert network.route_file(level, seed=1).is_file()
 
 
 def test_toy_bus_settings_map_vtypes_to_line_types() -> None:
     network = load_network_config("toy", load_scenario_config().networks_dir)
     assert network.buses.vtypes == {"bus": LineType.BUS, "metrobus": LineType.METROBUS}
     assert network.buses.timetable("peak").planned_offset_s("L1", "END") is not None
-
-
-def test_route_file_pattern_accepts_demand_and_seed(tmp_path: Path) -> None:
-    _network_file(tmp_path, route_file="demand/{demand}_{seed}.rou.xml")
-    network = load_network_config("net", tmp_path)
-    assert network.route_file("peak", 7) == REPO_ROOT / "demand" / "peak_7.rou.xml"
 
 
 @pytest.mark.parametrize("bad_value", ["0", "-0.5", "fast", "true"])
