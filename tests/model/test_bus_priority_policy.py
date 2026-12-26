@@ -15,7 +15,7 @@ def _bus(
     bus_id: str = "b1", *, group: str = "G1", phase: int = 0, distance_m: float = 100.0
 ) -> BusState:
     approach = BusApproach(group, phase, stop_line_m=distance_m, clear_m=distance_m + 30.0)
-    return BusState(bus_id, "L1", LineType.BUS, None, 40, speed_mps=10.0, approach=approach)
+    return BusState(bus_id, "L1", LineType.BUS, 0.0, 40, speed_mps=10.0, approach=approach)
 
 
 def test_eta_is_distance_over_speed_with_a_floor_for_stopped_buses() -> None:
@@ -36,7 +36,7 @@ def test_request_covers_the_time_until_the_last_light_plus_the_margin() -> None:
 
 
 def test_bus_without_a_group_ahead_does_not_request() -> None:
-    assert priority_request(BusState("b1", "L1", LineType.BUS, None, 40), DETECTION) is None
+    assert priority_request(BusState("b1", "L1", LineType.BUS, 0.0, 40), DETECTION) is None
 
 
 def test_earliest_arrival_at_each_group_is_served_first() -> None:

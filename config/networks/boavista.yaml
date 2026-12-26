@@ -13,7 +13,5 @@ controlled_groups: [G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, 
 buses:
   vtypes:                        # SUMO vType ID -> line type
     bus: bus                     # MetroBus is not in this network
-  load_pax:
-    bus: null
   # Written by `python -m src.simulation.build_demand --network boavista`. Synthetic, not STCP data.
   timetable: data/demand/boavista/timetable.csv

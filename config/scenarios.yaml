@@ -1,6 +1,6 @@
 # Scenario configuration for the Mesa layer (one run = policy x demand level x seed).
 # Units: seconds (s), metres (m), metres per second (m/s), vehicles (veh), passengers (pax).
-# Values marked TODO(source) are placeholders and must be justified before they appear in results.
+# Values without a source are marked as assumptions.
 # Paths are relative to the repository root.
 
 simulation:
@@ -10,7 +10,7 @@ simulation:
   networks_dir: config/networks
   results_dir: results/raw       # each run writes results_dir/<policy>_<demand>_<seed>/
 
-# Demand levels. Each level needs ONE of:
+# Demand levels. The traffic of each level comes from ONE of:
 #   car_scale: X      Gabriel's route generator at this scale. 1.0 = car volume derived from city data
 #                     (gabriel_sumo_osm/REPORT.md, D-2). After changing it, run
 #                     `python -m src.simulation.build_demand --network boavista` again.
@@ -18,10 +18,33 @@ simulation:
 #                     Leave out "until" at bus stops, or SUMO holds early buses there.
 # All three levels are scalings of the same AM-peak pattern (07:45-09:00), not different times of day.
 # Buses run at the same frequency at every level.
+#
+# Each bus also gets two random values when it enters. They depend only on the seed and the bus ID, so
+# they are the same under every policy:
+#   initial_delay_s   how late the bus already is (s). It moves the bus's schedule back, never the bus:
+#                     S0 and S1 traffic does not change, only S2 looks at delays.
+#   load_pax          passengers on board during the whole trip.
+# Ways to write them:
+#   off                                                 no initial delay / loads unknown
+#   {kind: constant, value: 30}
+#   {kind: uniform, min: 0, max: 60}
+#   {kind: normal, mean: 45, sd: 45, min: 0, max: 240}  values outside min-max are moved to the limit,
+#                                                       so the real mean is a little higher (48.7 s here)
+# All of these values are ASSUMPTIONS, except: 13 pax = mean load and 85 pax = mean capacity of STCP
+# buses (STCP Relatorio & Contas 2024, p. 22). Low is half and peak is double the mean load.
 demand:
-  low: {car_scale: 0.24}         # assumption: 60 % of the peak level
-  normal: {car_scale: 0.32}      # assumption: 80 % of the peak level
-  peak: {car_scale: 0.40}        # level shipped with the network (REPORT.md, D-2)
+  low:
+    car_scale: 0.24              # assumption: 60 % of the peak level
+    initial_delay_s: off
+    load_pax: {kind: normal, mean: 7, sd: 3.5, min: 0, max: 85}
+  normal:
+    car_scale: 0.32              # assumption: 80 % of the peak level
+    initial_delay_s: {kind: normal, mean: 15, sd: 15, min: 0, max: 120}
+    load_pax: {kind: normal, mean: 13, sd: 6.5, min: 0, max: 85}
+  peak:
+    car_scale: 0.40              # level shipped with the network (REPORT.md, D-2)
+    initial_delay_s: {kind: normal, mean: 45, sd: 45, min: 0, max: 240}
+    load_pax: {kind: normal, mean: 26, sd: 13, min: 0, max: 85}
 
 # Single queue definition for policies (S2) and KPIs: vehicles in the jam on a lane-area (E2)
 # detector, on the busiest lane of the approach. Detectors are laid out in config/signals/. Thresholds = SUMO 1.28 defaults, verified on
@@ -34,7 +57,7 @@ queue:
   vehicle_spacing_m: 7.0         # road taken by one queued car: 4.5 m long + 2.5 m gap (vType "car" in gabriel_sumo_osm/boavista.rou.xml). Only used to know how many cars a detector holds
 
 # Priority request detection (S1 and S2). ETA = distance / max(speed, v_min_mps).
-# All values TODO(source): placeholders from claude/PROJECT_GUIDE.md section 9.5, to be justified.
+# All values are assumptions. For comparison, Vancouver detects buses 15 s ahead (TSP Handbook 2005, p. 146).
 detection:
   detection_eta_s: 20            # request priority when the bus is less than this from the stop line
   v_min_mps: 1.0                 # speed floor for the ETA of a slow or stopped bus
@@ -52,9 +75,21 @@ safety:
   # Own modelling choice (André, 2026-11-10); switch off for the sensitivity analysis.
   cycle_recovery: true
 
-# S2 conditional priority: an S1 request is kept only if the bus is late AND the queues that would
-# have to wait are acceptable (proposal, section 5). Explored in the sensitivity analysis.
+# S2 conditional priority. A bus may ask for priority only if it meets every condition switched on here.
 conditional:
-  delay_threshold_s: 60          # bus schedule delay must exceed this (guide 9.5; sensitivity 0/60/120/180)
+  use_delay: true
+  # The bus must be later than this. Source: TriMet, Portland (TSP Handbook 2005, p. 159). The timetable
+  # comes from a run without cars, so buses are late against it even without an initial delay.
+  delay_threshold_s: 30
+  use_queue: true
   queue_threshold_veh: 8         # queue on the busiest lane of every waiting approach must be below this. Derived: what one lane discharges in the shortest side green (16 s at 1,800 veh/h). Where a detector holds fewer cars, a full detector already counts as too long
-  load_threshold_pax: null       # optional extra condition (load above this); null = off
+  use_load: false
+  load_threshold_pax: 13         # the bus must carry more than this. STCP mean load 2024
+  # If another bus needs the opposite green within the detection time, the higher score goes first and
+  # equal scores go to the first to arrive. If the bus that wins does not meet the conditions, nobody
+  # gets priority. Rules (one small function each in src/model/policies/competition.py):
+  #   delay_x_load   delay x passengers
+  #   delay_only     delay
+  #   first_come     the first to arrive
+  #   off            ignore the other bus
+  competition: delay_x_load

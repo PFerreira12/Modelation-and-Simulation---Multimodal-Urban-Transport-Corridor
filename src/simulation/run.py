@@ -87,15 +87,16 @@ def run_once(
         The run folder.
 
     Raises:
-        ValueError: If the demand level is not declared in the scenario configuration.
+        ValueError: If the demand level, the policy or its competition rule is unknown.
         FileNotFoundError: If the route file or the timetable does not exist.
         UnsafeSignalsError: If the signal audit found a violation. The outputs are written first.
     """
     if demand not in scenario.demand:
         raise ValueError(f"Unknown demand {demand!r}; expected one of {list(scenario.demand)}.")
-    # Both are checked first, so that a missing file stops the run before anything is written.
+    # These come first, so that a missing file or a wrong name stops the run before it writes.
     routes = route_file(network, scenario.demand[demand], seed)
     timetable = network.buses.timetable(demand)
+    policy = build_policy(policy_name, scenario)
     horizon_s = network.end_s if end_s is None else end_s
     out_dir = out_root / f"{policy_name}_{demand}_{seed}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -121,7 +122,6 @@ def run_once(
         end_s=horizon_s,
         extra_additional_files=extra_files,
     )
-    policy = build_policy(policy_name, scenario)
     started = time.perf_counter()
     with TraciAdapter(
         command,
@@ -147,6 +147,8 @@ def run_once(
             safety=scenario.safety,
             vehicle_spacing_m=scenario.queue.vehicle_spacing_m,
             timetable=timetable,
+            initial_delay=scenario.demand[demand].initial_delay_s,
+            load=scenario.demand[demand].load_pax,
             plans=plans,
         )
         model.run()
@@ -196,6 +198,10 @@ def _warn_about_s2_limits(
     plans: Iterable[GroupPlan], scenario: ScenarioConfig, *, has_timetable: bool
 ) -> None:
     """Log where S2 can never give priority, or uses a lower queue threshold than configured."""
+    if scenario.conditional.use_delay and not has_timetable:
+        logger.warning("No reference timetable: S2 only knows the delay buses enter with")
+    if not scenario.conditional.use_queue:
+        return
     threshold_veh = scenario.conditional.queue_threshold_veh
     not_monitored, short = [], []
     for plan in plans:
@@ -216,8 +222,6 @@ def _warn_about_s2_limits(
             threshold_veh,
             ", ".join(short),
         )
-    if not has_timetable:
-        logger.warning("S2 cannot grant priority: no reference timetable, bus delay is unknown")
 
 
 def prepare_detectors(

@@ -105,20 +105,23 @@ One row per bus trip that finished before the horizon. The number of buses still
 | `bus_id` | | SUMO vehicle ID (same as `tripinfo.xml`). |
 | `line_id` | | Bus line (`line` attribute in the route file). |
 | `line_type` | | `bus` or `metrobus`. |
-| `planned_departure_s` | s | Scheduled insertion time: actual insertion minus insertion delay. |
+| `planned_departure_s` | s | When the bus should have entered according to its schedule: actual insertion minus insertion delay minus `initial_delay_s`. |
 | `entry_time_s` | s | Actual insertion time (= tripinfo `depart`). |
 | `exit_time_s` | s | Time the bus left the network (= tripinfo `arrival`). |
 | `travel_time_s` | s | `exit_time_s - entry_time_s` (= tripinfo `duration`). |
 | `planned_travel_time_s` | s | Reference travel time of the line from the timetable; empty without a reference. **Always empty on the Boavista network**: its timetable has times for the stops only. |
 | `total_delay_s` | s | `exit_time_s - (planned_departure_s + planned_travel_time_s)`: positive = late. Empty without a reference, so **always empty on the Boavista network**; use `schedule_delay_s` in `bus_stops.csv` or `timeLoss` in `tripinfo.xml` there. |
 | `stops_served` | | Number of stops where the bus dwelt. |
-| `load_pax` | pax | Passengers on board (constant per line type for now; empty if unknown). Use for passenger-weighted travel time. |
+| `load_pax` | pax | Passengers on board during the whole trip, drawn per bus (`load_pax` of the demand level); empty if switched off. Use for passenger-weighted travel time. |
+| `initial_delay_s` | s | How late the bus already was when it entered, drawn per bus (`initial_delay_s` of the demand level). It only moves the schedule back: `travel_time_s` does not include it. |
+
+The initial delay and the load depend only on the seed and the bus ID, so a bus has the same values under every policy.
 
 Example (toy corridor, S1, normal, seed 1):
 
 ```
-bus_id,line_id,line_type,planned_departure_s,entry_time_s,exit_time_s,travel_time_s,planned_travel_time_s,total_delay_s,stops_served,load_pax
-bus_L1.0,L1,bus,30.0,32.0,160.5,128.5,231.0,-100.5,2,40
+bus_id,line_id,line_type,planned_departure_s,entry_time_s,exit_time_s,travel_time_s,planned_travel_time_s,total_delay_s,stops_served,load_pax,initial_delay_s
+bus_M1.0,M1,metrobus,37.853,62.0,180.5,118.5,218.0,-75.353,2,15,22.147
 ```
 
 ### `bus_stops.csv`
@@ -132,17 +135,17 @@ One row per completed bus stop visit, in order of departure.
 | `planned_arrival_s` | s | Reference arrival time at this stop; empty without a reference. On the Boavista network the reference is **synthetic, not the STCP timetable** (see below). |
 | `arrival_s`, `departure_s` | s | Actual arrival at and departure from the stop. |
 | `dwell_s` | s | `departure_s - arrival_s`. |
-| `schedule_delay_s` | s | `arrival_s - planned_arrival_s`: positive = late; empty without a reference. |
+| `schedule_delay_s` | s | `arrival_s - planned_arrival_s`: positive = late; empty without a reference. Includes the initial delay of the bus. |
 | `load_pax` | pax | Load when leaving the stop; empty if unknown. |
 
 Example:
 
 ```
 bus_id,line_id,line_type,stop_id,planned_arrival_s,arrival_s,departure_s,dwell_s,schedule_delay_s,load_pax
-bus_L1.0,L1,bus,stop_EB_1,79.75,58.0,78.0,20.0,-21.75,40
+bus_M1.0,M1,metrobus,stop_WB_1,77.353,89.5,109.5,20.0,12.147,15
 ```
 
-**Reference times on the Boavista network.** They come from the `until` times in Gabriel's bus routes, which SUMO took from a run with one bus per line and no cars. A delay of 60 s therefore means "60 s later than in that run", not "60 s behind the STCP timetable". Buses are not held at stops, so an early bus stays early (negative values). `python -m src.simulation.build_demand --network boavista` writes the times to `data/demand/boavista/timetable.csv`.
+**Reference times on the Boavista network.** They come from the `until` times in Gabriel's bus routes, which SUMO took from a run with one bus per line and no cars. A delay of 60 s therefore means "60 s later than in that run", not "60 s behind the STCP timetable". Real traffic is slower than that run, so **some buses are late by construction, even without an initial delay**, and always at the same places: at low demand under S0 (seeds 1-5), 11 of the 64 line and stop pairs cause 77 % of the delays above 30 s (line `201:0` alone is typically 70-120 s late). To see the delay without the drawn part, subtract `initial_delay_s` (`bus_trips.csv`). Buses are not held at stops, so an early bus stays early (negative values). `python -m src.simulation.build_demand --network boavista` writes the times to `data/demand/boavista/timetable.csv`.
 
 Columns are only ever added at the end, never renamed.
 
@@ -157,22 +160,27 @@ One row each time a traffic-light controller's decision **changes**, not one per
 | `event` | | `granted`: priority given as requested. `clipped`: early green given, but the conflicting green first had to reach its minimum. `denied`: refused. `ended`: the priority finished (bus passed, or phase over). `recovery`: the group was shifted back towards its original schedule after earlier priorities (no bus columns). |
 | `bus_id`, `line_type` | | The bus concerned (empty for `recovery`). |
 | `request_kind` | | `extend_green` (bus approach green but ending too early) or `early_green` (bus approach red: shorten the conflicting green). Empty for `ended` / `recovery`. |
-| `schedule_delay_s` | s | Bus delay at its last checkpoint when the decision was taken; empty if unknown (before the first stop, or no reference timetable). |
+| `schedule_delay_s` | s | Bus delay at its last checkpoint when the decision was taken. The first checkpoint is the entry into the network (initial delay plus insertion delay), the next ones are its stops. Empty if the bus has already left. |
 | `load_pax` | pax | Bus load. |
 | `eta_s` | s | Estimated time of the bus to the stop line. |
 | `phase_index` | | Current phase of the group. |
 | `remaining_before_s`, `remaining_after_s` | s | Remaining time of the current phase before and after the decision. |
 | `extension_s` | s | `remaining_after_s - remaining_before_s`: green added (+) or removed (-). |
-| `reason` | | For `clipped`: `min_green`. For `denied`: `too_late` (the longest allowed extension would not get the bus through), `max_cross_red`, `min_green`, `lockout`, `busy` (another bus is being served), `transition` (yellow / all-red is running). For `ended`: `checked_out` or `phase_ended`. For `recovery`: the drift before the correction, e.g. `drift +5.0 s`. |
+| `reason` | | For `clipped`: `min_green`. For `denied`: `rival` (S2: a bus that needs the opposite green scored higher, so nobody gets priority), `too_late` (the longest allowed extension would not get the bus through), `max_cross_red`, `min_green`, `lockout`, `busy` (another bus is being served), `transition` (yellow / all-red is running). For `ended`: `checked_out` or `phase_ended`. For `recovery`: the drift before the correction, e.g. `drift +5.0 s`. |
+| `rival_id` | | S2 only: the bus it was compared with, the best one that needs another phase of the same group within the detection time. Empty without such a bus, and under S0 and S1. |
+| `score`, `rival_score` | | Scores of `bus_id` and of the rival under the competition rule (`conditional.competition`): s x pax for `delay_x_load`, s for `delay_only`, minus the arrival time in s for `first_come`. |
+| `competition` | | `won` or `lost`: outcome of the comparison. A bus that won can still be denied for another reason, for example `lockout`. |
+
+To count comparisons, count the rows with a `rival_id`. The same pair can appear in several rows, because a row is written each time the decision changes. A comparison is logged only when the bus needs a signal change; if its green lasts long enough anyway, nothing is decided.
 
 **Activations** = rows with `event` in `granted`, `clipped`. The same counts per group are in `run_meta.json` (`activations`).
 
 Example:
 
 ```
-time_s,group_id,event,bus_id,line_type,request_kind,schedule_delay_s,load_pax,eta_s,phase_index,remaining_before_s,remaining_after_s,extension_s,reason
-32.5,J1,granted,bus_L1.0,bus,extend_green,,40,13.828,0,9.5,16.0,6.5,
-46.5,J1,ended,bus_L1.0,bus,,,40,,0,2.0,0.0,-2.0,checked_out
+time_s,group_id,event,bus_id,line_type,request_kind,schedule_delay_s,load_pax,eta_s,phase_index,remaining_before_s,remaining_after_s,extension_s,reason,rival_id,score,rival_score,competition
+32.5,J1,granted,bus_L1.0,bus,extend_green,2.0,23,13.828,0,9.5,16.0,6.5,,,,,
+46.5,J1,ended,bus_L1.0,bus,,2.0,23,,0,2.0,0.0,-2.0,checked_out,,,,
 ```
 
 ### `run_meta.json`
@@ -182,7 +190,7 @@ Everything needed to reproduce or audit the run:
 | Key | Meaning |
 |---|---|
 | `policy`, `demand`, `seed`, `network` | The run's identity. |
-| `demand_level` | Definition of the demand level at the time of the run: its `car_scale`, or its own `route_file`. |
+| `demand_level` | Definition of the demand level at the time of the run: its `car_scale` or its own `route_file`, and the distributions of the initial delay and the load (`null` = off). |
 | `route_file` | Demand file used (identical across policies for the same demand and seed: paired comparison). |
 | `step_length_s`, `end_s` | Simulation step and horizon (s). |
 | `backend` | `traci` or `libsumo` (same results; libsumo is faster). |

@@ -4,7 +4,7 @@
 
 name: toy
 sumocfg: tests/fixtures/toy_corridor/toy.sumocfg
-# Own route files (normal and peak only). They replace the demand levels of config/scenarios.yaml.
+# Own route files (normal and peak only). They replace the traffic of the demand levels in config/scenarios.yaml.
 route_file: tests/fixtures/toy_corridor/toy_{demand}.rou.xml
 step_length_s: 0.5               # SUMO step length = Mesa step length
 end_s: 1800                      # simulation horizon (s)
@@ -15,7 +15,4 @@ buses:
   vtypes:                        # SUMO vType ID -> line type (bus | metrobus)
     bus: bus
     metrobus: metrobus
-  load_pax:                      # on-board passengers per line type; development values (toy only)
-    bus: 40
-    metrobus: 80
   timetable: config/timetables/toy_{demand}.csv   # one reference timetable per demand level

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,21 @@ def test_demand_without_routes_is_rejected_before_sumo_starts(
             out_root=tmp_path,
         )
     assert not any(tmp_path.iterdir())  # nothing was written
+
+
+def test_unknown_competition_rule_is_rejected_before_sumo_starts(tmp_path: Path) -> None:
+    scenario = load_scenario_config()
+    typo = dataclasses.replace(scenario.conditional, competition="delay_x_laod")
+    with pytest.raises(ValueError, match="delay_x_laod.*delay_x_load"):
+        run_once(
+            policy_name="conditional",
+            demand="normal",
+            seed=1,
+            network=load_network_config("toy", scenario.networks_dir),
+            scenario=dataclasses.replace(scenario, conditional=typo),
+            out_root=tmp_path,
+        )
+    assert not any(tmp_path.iterdir())
 
 
 def test_cli_rejects_an_unknown_policy() -> None:

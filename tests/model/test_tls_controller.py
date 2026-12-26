@@ -16,6 +16,7 @@ from src.model.types import (
     LineType,
     PolicyEvent,
     PriorityRequest,
+    RivalComparison,
     SignalPhase,
     SignalState,
     Snapshot,
@@ -120,6 +121,33 @@ def test_red_limit_counts_the_yellow_and_all_red_that_follow(
     )
     assert bool(commands) is granted
     assert record.reason == ("" if granted else "max_cross_red")
+
+
+def _with_rival(rival_id: str, won: bool) -> PriorityRequest:
+    comparison = RivalComparison(rival_id, score=480.0, rival_score=500.0, won=won)
+    return dataclasses.replace(_needs(MAIN, 10.0), rival=comparison)
+
+
+def test_a_request_that_lost_against_a_rival_is_logged_but_never_served() -> None:
+    controller = _controller()
+    commands, (record,) = controller.enforce(_with_rival("b2", False), _snapshot(100, MAIN, 38, 4))
+    assert commands == []
+    assert controller.activations == 0
+    assert (record.event, record.reason, record.competition) == ("denied", "rival", "lost")
+    assert (record.rival_id, record.score, record.rival_score) == ("b2", 480.0, 500.0)
+    # The same rival is logged once, another one again.
+    snapshot = _snapshot(100.5, MAIN, 38.5, 3.5)
+    assert controller.enforce(_with_rival("b2", False), snapshot) == ([], [])
+    _, (record,) = controller.enforce(_with_rival("b3", False), snapshot)
+    assert record.rival_id == "b3"
+
+
+def test_a_request_that_beat_its_rival_is_served_like_any_other() -> None:
+    commands, (record,) = _controller().enforce(
+        _with_rival("b2", True), _snapshot(100, MAIN, 38, 4)
+    )
+    assert _remaining(commands) == 10.0
+    assert (record.event, record.rival_id, record.competition) == ("granted", "b2", "won")
 
 
 def test_yellow_and_all_red_phases_are_never_modified() -> None:

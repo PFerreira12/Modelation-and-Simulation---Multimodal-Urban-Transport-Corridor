@@ -192,9 +192,10 @@ class BusState:
         bus_id: SUMO vehicle ID.
         line_id: Line the bus serves.
         line_type: Conventional bus or MetroBus.
-        schedule_delay_s: Delay against the reference timetable at the last checkpoint (s);
-            positive means late. ``None`` if the line has no reference times.
-        load_pax: Passengers on board, ``None`` if unknown.
+        schedule_delay_s: Delay at the last checkpoint (s); positive means late. The first
+            checkpoint is the entry into the network, the next ones are the stops that have a
+            reference time.
+        load_pax: Passengers on board, ``None`` if loads are switched off.
         speed_mps: Current speed (m/s).
         approach: Signal group the bus reaches next, ``None`` if there is none or if the bus
             will dwell at a stop first (green would then be wasted).
@@ -203,7 +204,7 @@ class BusState:
     bus_id: str
     line_id: str
     line_type: LineType
-    schedule_delay_s: float | None
+    schedule_delay_s: float
     load_pax: int | None
     speed_mps: float = 0.0
     approach: BusApproach | None = None
@@ -256,6 +257,23 @@ class RequestKind(Enum):
 
 
 @dataclass(frozen=True)
+class RivalComparison:
+    """How a bus compares with the best bus that needs another phase (S2 only).
+
+    Attributes:
+        rival_id: SUMO vehicle ID of the rival.
+        score: Score of the requesting bus under the competition rule.
+        rival_score: Score of the rival.
+        won: Whether the requesting bus goes first. If not, nobody gets priority.
+    """
+
+    rival_id: str
+    score: float
+    rival_score: float
+    won: bool
+
+
+@dataclass(frozen=True)
 class PriorityRequest:
     """A policy's request to serve one bus first at one signal group.
 
@@ -269,6 +287,8 @@ class PriorityRequest:
         eta_s: Estimated time for the bus to reach the first stop line (s).
         clear_time_s: Estimated time until the bus has passed the last light that needs this
             phase, including the clearance margin (s).
+        rival: Comparison with a competing bus, ``None`` without one. A lost comparison is only
+            logged, never served.
     """
 
     group_id: str
@@ -276,6 +296,7 @@ class PriorityRequest:
     phase_index: int
     eta_s: float
     clear_time_s: float
+    rival: RivalComparison | None = None
 
 
 @dataclass(frozen=True)
@@ -316,7 +337,7 @@ class PolicyLogRecord:
         bus_id: SUMO vehicle ID of the bus.
         line_type: ``bus`` or ``metrobus``.
         request_kind: ``extend_green`` or ``early_green``; empty for ``ended``.
-        schedule_delay_s: Bus schedule delay at the decision (s), empty if unknown.
+        schedule_delay_s: Bus schedule delay at the decision (s), empty if the bus has left.
         load_pax: Bus load at the decision (pax), empty if unknown.
         eta_s: Estimated time to the stop line (s), empty for ``ended``.
         phase_index: Current phase index of the group.
@@ -324,6 +345,10 @@ class PolicyLogRecord:
         remaining_after_s: Remaining phase time after the decision (s).
         extension_s: Green added (positive) or removed (negative) by this decision (s).
         reason: Why a request was clipped or denied, or how the priority ended.
+        rival_id: Bus it was compared with (S2), empty without a rival.
+        score: Score of ``bus_id`` under the competition rule.
+        rival_score: Score of the rival.
+        competition: ``won`` or ``lost``; empty without a rival.
     """
 
     time_s: float
@@ -340,6 +365,10 @@ class PolicyLogRecord:
     remaining_after_s: float
     extension_s: float
     reason: str
+    rival_id: str = ""
+    score: float | None = None
+    rival_score: float | None = None
+    competition: str = ""
 
 
 @dataclass(frozen=True)
@@ -379,7 +408,8 @@ class BusTripRecord:
         bus_id: SUMO vehicle ID.
         line_id: Line the bus serves.
         line_type: ``bus`` or ``metrobus``.
-        planned_departure_s: Scheduled insertion time (s).
+        planned_departure_s: Time at which the bus should have entered according to its schedule
+            (s): insertion time minus insertion delay minus initial delay.
         entry_time_s: Actual insertion time (s).
         exit_time_s: Time the bus left the network (s).
         travel_time_s: ``exit_time_s - entry_time_s`` (s).
@@ -388,6 +418,7 @@ class BusTripRecord:
             ``None`` without reference.
         stops_served: Number of stops where the bus dwelt.
         load_pax: Passengers on board, ``None`` if unknown.
+        initial_delay_s: Delay the bus already had when it reached the network (s).
     """
 
     bus_id: str
@@ -401,3 +432,4 @@ class BusTripRecord:
     total_delay_s: float | None
     stops_served: int
     load_pax: int | None
+    initial_delay_s: float

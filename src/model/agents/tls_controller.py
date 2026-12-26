@@ -24,7 +24,8 @@ without an active priority, shortens or lengthens that green within the same lim
 to bring the drift back to zero. Without it, priorities would permanently shift the group's cycle
 and break coordination with its neighbours.
 
-Every decision is logged; a new row is written only when the decision for a bus changes.
+Every decision is logged; a new row is written only when the decision for a bus, or the rival it
+is compared with (S2), changes.
 """
 
 from __future__ import annotations
@@ -101,7 +102,7 @@ class TlsController(mesa.Agent):
         self._last_activation_s: float | None = None
         self._last_green_s: dict[int, float] = {}
         self._last_phase_index: int | None = None
-        self._last_logged: dict[str, tuple[PolicyEvent, str]] = {}
+        self._last_logged: dict[str, tuple[PolicyEvent, str, str]] = {}
 
     def enforce(
         self, request: PriorityRequest | None, snapshot: Snapshot
@@ -171,6 +172,8 @@ class TlsController(mesa.Agent):
         self, request: PriorityRequest, kind: RequestKind, signal: SignalState, now: float
     ) -> _Decision:
         remaining = signal.remaining_s
+        if request.rival is not None and not request.rival.won:
+            return _Decision(PolicyEvent.DENIED, "rival", remaining)
         if self._active is not None:
             return _Decision(PolicyEvent.DENIED, "busy", remaining)
         if self._last_activation_s is not None:
@@ -328,8 +331,9 @@ class TlsController(mesa.Agent):
         signal: SignalState,
         decision: _Decision,
     ) -> None:
-        key = (decision.event, decision.reason)
         ended = decision.event is PolicyEvent.ENDED
+        rival = None if ended else request.rival
+        key = (decision.event, decision.reason, "" if rival is None else rival.rival_id)
         if not ended:
             if self._last_logged.get(request.bus_id) == key:
                 return
@@ -350,5 +354,9 @@ class TlsController(mesa.Agent):
                 remaining_after_s=decision.remaining_after_s,
                 extension_s=decision.remaining_after_s - signal.remaining_s,
                 reason=decision.reason,
+                rival_id="" if rival is None else rival.rival_id,
+                score=None if rival is None else rival.score,
+                rival_score=None if rival is None else rival.rival_score,
+                competition="" if rival is None else ("won" if rival.won else "lost"),
             )
         )

@@ -7,6 +7,7 @@ import pytest
 from src.model.agents.bus import BusAgent
 from src.model.config import BusSettings, SafetyParams
 from src.model.corridor_model import CorridorModel
+from src.model.distributions import Uniform
 from src.model.policies.fixed import FixedPolicy
 from src.model.signal_groups import (
     Approach,
@@ -34,7 +35,6 @@ from src.model.types import (
 
 BUSES = BusSettings(
     vtypes={"bus": LineType.BUS, "metrobus": LineType.METROBUS},
-    load_pax={LineType.BUS: 40, LineType.METROBUS: 80},
     timetable_pattern=None,
 )
 SAFETY = SafetyParams(
@@ -109,7 +109,9 @@ PLAN = build_plan(
 )
 
 
-def _model(simulator: FakeSimulator, policy=None, end_s: float = 3.0, plans=()) -> CorridorModel:
+def _model(
+    simulator: FakeSimulator, policy=None, end_s: float = 3.0, plans=(), **bus_values: Uniform
+) -> CorridorModel:
     return CorridorModel(
         simulator,
         policy or FixedPolicy(),
@@ -120,6 +122,7 @@ def _model(simulator: FakeSimulator, policy=None, end_s: float = 3.0, plans=()) 
         safety=SAFETY,
         vehicle_spacing_m=7.0,
         plans=plans,
+        **bus_values,
     )
 
 
@@ -182,7 +185,12 @@ def test_bus_lifecycle_creates_agent_records_stop_and_trip_then_removes_agent() 
         2.5: {"arrived_ids": ("m1", "car_7")},
     }
     policy = RecordingPolicy()
-    model = _model(FakeSimulator(events), policy)
+    model = _model(
+        FakeSimulator(events),
+        policy,
+        initial_delay=Uniform(30.0, 30.0),
+        load=Uniform(12.6, 12.6),
+    )
     model.run()
 
     by_time = {snapshot.time_s: snapshot for snapshot in policy.snapshots}
@@ -190,7 +198,7 @@ def test_bus_lifecycle_creates_agent_records_stop_and_trip_then_removes_agent() 
     (bus_state,) = by_time[1.0].buses
     assert bus_state.bus_id == "m1"
     assert bus_state.line_type is LineType.METROBUS
-    assert bus_state.load_pax == 80
+    assert (bus_state.load_pax, bus_state.schedule_delay_s) == (13, 30.0)
     assert by_time[2.5].buses == ()
 
     (visit,) = model.stop_visits

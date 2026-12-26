@@ -10,16 +10,17 @@ from src.model.config import (
     DEFAULT_SCENARIO_FILE,
     REPO_ROOT,
     ConfigError,
+    ScenarioConfig,
     load_network_config,
     load_scenario_config,
     load_signal_groups,
 )
+from src.model.distributions import ClippedNormal, Distribution, Uniform
 from src.model.types import LineType
 
 BUSES = """
 buses:
   vtypes: {bus: bus}
-  load_pax: {bus: null}
 """
 
 
@@ -51,15 +52,55 @@ def test_repository_scenario_config_loads() -> None:
         ("{peak: {}}", "either car_scale or route_file"),
         ("{peak: {car_scale: 0.4, route_file: r.xml}}", "either car_scale or route_file"),
         ("{peak: 0.4}", "either car_scale or route_file"),
-        ("{peak: {car_scale: 0}}", "car_scale"),
+        ("{peak: {car_scale: 0, initial_delay_s: off, load_pax: off}}", "car_scale"),
+        ("{peak: {car_scale: 1, load_pax: off}}", "initial_delay_s"),
     ],
 )
 def test_invalid_demand_levels_are_rejected(tmp_path: Path, demand: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        _scenario_with_demand(tmp_path, demand)
+
+
+def _scenario_with_demand(tmp_path: Path, demand: str) -> ScenarioConfig:
     text = DEFAULT_SCENARIO_FILE.read_text(encoding="utf-8")
     config = tmp_path / "scenarios.yaml"
-    config.write_text(text.replace("\ndemand:", "\nold_demand:") + f"\ndemand: {demand}\n", "utf-8")
+    text = text.replace("\ndemand:", "\nold_demand:") + f"\ndemand: {demand}\n"
+    config.write_text(text, encoding="utf-8")
+    return load_scenario_config(config)
+
+
+@pytest.mark.parametrize(
+    "entry, expected",
+    [
+        ("off", None),
+        ("{kind: constant, value: 30}", Uniform(30.0, 30.0)),
+        ("{kind: uniform, min: -10, max: 60}", Uniform(-10.0, 60.0)),
+        ("{kind: normal, mean: 45, sd: 40, min: 0, max: 90}", ClippedNormal(45.0, 40.0, 0.0, 90.0)),
+    ],
+)
+def test_initial_delay_can_be_written_in_four_ways(
+    tmp_path: Path, entry: str, expected: Distribution | None
+) -> None:
+    demand = f"{{peak: {{car_scale: 1, initial_delay_s: {entry}, load_pax: off}}}}"
+    level = _scenario_with_demand(tmp_path, demand).demand["peak"]
+    assert (level.initial_delay_s, level.load_pax) == (expected, None)
+
+
+@pytest.mark.parametrize(
+    "entry, message",
+    [
+        ("30", "must be off or have a kind"),
+        ("{kind: gamma, mean: 3}", "must be off or have a kind"),
+        ("{kind: normal, mean: 30, sd: 5}", "must be off or have a kind"),
+        ("{kind: uniform, min: 60, max: 0}", "min <= max"),
+        ("{kind: normal, mean: 9, sd: -1, min: 0, max: 9}", "sd >= 0"),
+        ("{kind: constant, value: -5}", "must not be negative"),
+    ],
+)
+def test_invalid_distributions_are_rejected(tmp_path: Path, entry: str, message: str) -> None:
+    demand = f"{{peak: {{car_scale: 1, initial_delay_s: off, load_pax: {entry}}}}}"
     with pytest.raises(ConfigError, match=message):
-        load_scenario_config(config)
+        _scenario_with_demand(tmp_path, demand)
 
 
 def test_toy_network_config_loads() -> None:
@@ -98,17 +139,14 @@ def test_bus_settings_without_timetable_give_an_empty_timetable(tmp_path: Path) 
     _network_file(tmp_path)
     network = load_network_config("net", tmp_path)
     assert network.buses.timetable_pattern is None
-    assert network.buses.load_pax == {LineType.BUS: None}
     assert network.buses.timetable("normal").planned_offset_s("L1", "END") is None
 
 
 @pytest.mark.parametrize(
     "buses, message",
     [
-        ("buses:\n  vtypes: {bus: tram}\n  load_pax: {bus: 1}\n", "unknown line type"),
-        ("buses:\n  vtypes: {bus: bus}\n  load_pax: {bus: -3}\n", "load_pax.bus"),
-        ("buses:\n  vtypes: {mb: metrobus}\n  load_pax: {bus: 1}\n", "no entry for"),
-        ("buses:\n  load_pax: {bus: 1}\n", "vtypes"),
+        ("buses:\n  vtypes: {bus: tram}\n", "unknown line type"),
+        ("buses:\n  timetable: t.csv\n", "vtypes"),
     ],
 )
 def test_invalid_bus_settings_are_rejected(tmp_path: Path, buses: str, message: str) -> None:

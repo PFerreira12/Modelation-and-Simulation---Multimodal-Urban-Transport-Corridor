@@ -20,6 +20,7 @@ from typing import Any
 
 import yaml
 
+from src.model.distributions import ClippedNormal, Distribution, Uniform
 from src.model.signal_groups import Approach, GroupLight, QueueDetector, SignalGroup
 from src.model.timetable import ReferenceTimetable
 from src.model.types import LineType
@@ -64,36 +65,48 @@ class ScenarioConfig:
 
 @dataclass(frozen=True)
 class DemandLevel:
-    """One demand level: either a generated route file or an existing one.
+    """One demand level: the traffic (a generated or an existing route file) and the buses in it.
 
     Attributes:
         name: Name used on the command line and in the output folder.
         car_scale: Multiplier of the car demand given to Gabriel's route generator, or ``None``.
         route_file: Path of an existing route file, or ``None``. ``{seed}`` in the path is replaced
             by the run seed.
+        initial_delay_s: Delay buses already have when they enter (s), ``None`` for no delay.
+        load_pax: Passengers on board, ``None`` if loads are switched off.
     """
 
     name: str
     car_scale: float | None
     route_file: str | None
+    initial_delay_s: Distribution | None = None
+    load_pax: Distribution | None = None
 
 
 @dataclass(frozen=True)
 class ConditionalParams:
-    """Conditions under which S2 keeps a bus priority request (proposal, section 5).
+    """When a bus may ask for priority under S2 (proposal, section 5), and who wins a conflict.
 
     Attributes:
+        use_delay: Whether the bus has to be late.
         delay_threshold_s: The bus's schedule delay must exceed this (s).
+        use_queue: Whether the queues that would have to wait are checked.
         queue_threshold_veh: The busiest lane of every approach that would have to wait must
             queue fewer vehicles than this (veh). Where a detector holds fewer, a full detector
             already counts as too long.
-        load_threshold_pax: Optional extra condition: on-board load above this (pax); ``None``
-            switches it off.
+        use_load: Whether the bus has to be full enough.
+        load_threshold_pax: The load must exceed this (pax).
+        competition: Name of the rule in ``src/model/policies/competition.py`` that decides
+            between buses that need opposite greens.
     """
 
+    use_delay: bool
     delay_threshold_s: float
+    use_queue: bool
     queue_threshold_veh: float
-    load_threshold_pax: float | None
+    use_load: bool
+    load_threshold_pax: float
+    competition: str
 
 
 @dataclass(frozen=True)
@@ -159,18 +172,15 @@ class QueueSettings:
 
 @dataclass(frozen=True)
 class BusSettings:
-    """How buses are recognised in one network and what the Mesa layer assumes about them.
+    """How buses are recognised in one network, and their timetable.
 
     Attributes:
         vtypes: SUMO vehicle type ID -> line type. Vehicles of other types are not bus agents.
-        load_pax: On-board load per line type (pax), ``None`` if unknown. Constant for now;
-            the StopAgent will replace it (decision D6).
         timetable_pattern: Path of the reference timetable (CSV), ``None`` if there is none.
             ``{demand}`` in the path is replaced by the level name.
     """
 
     vtypes: dict[str, LineType]
-    load_pax: dict[LineType, int | None]
     timetable_pattern: str | None
 
     def timetable(self, demand: str) -> ReferenceTimetable:
@@ -248,6 +258,7 @@ def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
     detection = _require(data, "detection", path)
     safety = _require(data, "safety", path)
     conditional = _require(data, "conditional", path)
+    competition = _require(conditional, "competition", path)  # YAML reads a bare off as False
     backend = str(_require(simulation, "backend", path))
     if backend not in BACKENDS:
         raise ConfigError(f"{path}: 'backend' must be one of {BACKENDS}, got {backend!r}.")
@@ -278,13 +289,13 @@ def load_scenario_config(path: Path = DEFAULT_SCENARIO_FILE) -> ScenarioConfig:
             cycle_recovery=_boolean(safety, "cycle_recovery", path),
         ),
         conditional=ConditionalParams(
+            use_delay=_boolean(conditional, "use_delay", path),
             delay_threshold_s=_number(conditional, "delay_threshold_s", path),
+            use_queue=_boolean(conditional, "use_queue", path),
             queue_threshold_veh=_non_negative_float(conditional, "queue_threshold_veh", path),
-            load_threshold_pax=(
-                None
-                if conditional.get("load_threshold_pax") is None
-                else _non_negative_float(conditional, "load_threshold_pax", path)
-            ),
+            use_load=_boolean(conditional, "use_load", path),
+            load_threshold_pax=_non_negative_float(conditional, "load_threshold_pax", path),
+            competition="off" if competition is False else str(competition),
         ),
     )
 
@@ -372,11 +383,41 @@ def _approach(data: dict[str, Any], path: Path) -> Approach:
 def _demand_level(name: str, data: dict[str, Any], path: Path) -> DemandLevel:
     if not isinstance(data, dict) or ("car_scale" in data) == ("route_file" in data):
         raise ConfigError(f"{path}: demand level {name!r} needs either car_scale or route_file.")
+    load_pax = _distribution(data, "load_pax", path)
+    if load_pax is not None and load_pax.min < 0:
+        raise ConfigError(f"{path}: load_pax of demand level {name!r} must not be negative.")
     return DemandLevel(
         name=name,
         car_scale=_positive_float(data, "car_scale", path) if "car_scale" in data else None,
         route_file=str(data["route_file"]) if "route_file" in data else None,
+        initial_delay_s=_distribution(data, "initial_delay_s", path),
+        load_pax=load_pax,
     )
+
+
+# Kind of distribution in the YAML -> the numbers it needs.
+_DISTRIBUTIONS = {
+    "normal": {"mean", "sd", "min", "max"},
+    "uniform": {"min", "max"},
+    "constant": {"value"},
+}
+
+
+def _distribution(data: dict[str, Any], key: str, path: Path) -> Distribution | None:
+    """Read ``off`` (which YAML turns into False) or ``{kind: ..., <its numbers>}``."""
+    entry = _require(data, key, path)
+    if entry is False:
+        return None
+    kind = entry.get("kind") if isinstance(entry, dict) else None
+    if kind not in _DISTRIBUTIONS or set(entry) != {"kind"} | _DISTRIBUTIONS[kind]:
+        options = "; ".join(f"{k}: {', '.join(sorted(v))}" for k, v in _DISTRIBUTIONS.items())
+        raise ConfigError(f"{path}: {key} must be off or have a kind and its numbers ({options}).")
+    numbers = {name: _number(entry, name, path) for name in _DISTRIBUTIONS[kind]}
+    if kind == "constant":
+        return Uniform(numbers["value"], numbers["value"])
+    if numbers["min"] > numbers["max"] or numbers.get("sd", 0) < 0:
+        raise ConfigError(f"{path}: {key} needs min <= max and sd >= 0, got {entry}.")
+    return ClippedNormal(**numbers) if kind == "normal" else Uniform(**numbers)
 
 
 def _controlled_groups(data: dict[str, Any], path: Path) -> tuple[SignalGroup, ...]:
@@ -393,23 +434,14 @@ def _controlled_groups(data: dict[str, Any], path: Path) -> tuple[SignalGroup, .
 
 def _bus_settings(data: dict[str, Any], path: Path) -> BusSettings:
     raw_vtypes = _require(data, "vtypes", path)
-    raw_loads = _require(data, "load_pax", path)
     try:
         vtypes = {str(vtype): LineType(kind) for vtype, kind in raw_vtypes.items()}
-        load_pax = {LineType(kind): load for kind, load in raw_loads.items()}
     except ValueError as exc:
         valid = [kind.value for kind in LineType]
         raise ConfigError(f"{path}: unknown line type in 'buses' ({exc}); use {valid}.") from exc
-    for kind, load in load_pax.items():
-        if load is not None and (isinstance(load, bool) or not isinstance(load, int) or load < 0):
-            raise ConfigError(f"{path}: buses.load_pax.{kind.value} must be null or an int >= 0.")
-    missing = sorted(kind.value for kind in set(vtypes.values()) - set(load_pax))
-    if missing:
-        raise ConfigError(f"{path}: buses.load_pax has no entry for {missing}.")
     timetable = data.get("timetable")
     return BusSettings(
         vtypes=vtypes,
-        load_pax=load_pax,
         timetable_pattern=None if timetable is None else str(timetable),
     )
 

@@ -24,6 +24,7 @@ import mesa
 from src.model.agents.bus import BusAgent
 from src.model.agents.tls_controller import TlsController
 from src.model.config import BusSettings, SafetyParams
+from src.model.distributions import Distribution, draw
 from src.model.policies.base import Policy
 from src.model.signal_groups import GroupPlan, bus_approach
 from src.model.timetable import ReferenceTimetable
@@ -66,13 +67,15 @@ class CorridorModel(mesa.Model):
     Args:
         simulator: Started simulator (in production a ``TraciAdapter``).
         policy: Signal-control policy.
-        buses: How buses are recognised and their load.
+        buses: How buses are recognised.
         step_length_s: Duration of one step (s); must equal SUMO's step length.
         end_s: Simulation horizon (s); the run stops when SUMO time reaches it.
-        seed: Run seed for Mesa's random generator.
+        seed: Run seed; together with the bus ID it fixes each bus's initial delay and load.
         safety: Safety envelope for the signal-group controllers.
         vehicle_spacing_m: Road length taken by one queued car (m).
         timetable: Reference timetable of the run's demand level (empty if none).
+        initial_delay: Distribution of the delay buses enter with (s), ``None`` for no delay.
+        load: Distribution of the passengers on board, ``None`` if loads are switched off.
         plans: Controlled signal groups with their programs; one controller agent per group. The
             queues on their approaches enter the snapshot.
 
@@ -95,6 +98,8 @@ class CorridorModel(mesa.Model):
         safety: SafetyParams,
         vehicle_spacing_m: float,
         timetable: ReferenceTimetable | None = None,
+        initial_delay: Distribution | None = None,
+        load: Distribution | None = None,
         plans: Sequence[GroupPlan] = (),
     ) -> None:
         super().__init__(rng=seed)
@@ -102,6 +107,9 @@ class CorridorModel(mesa.Model):
         self._policy = policy
         self._bus_settings = buses
         self._timetable = timetable or ReferenceTimetable()
+        self._seed = seed
+        self._initial_delay = initial_delay
+        self._load = load
         self._step_length_s = step_length_s
         self._end_s = end_s
         self._buses: dict[str, BusAgent] = {}
@@ -168,12 +176,14 @@ class CorridorModel(mesa.Model):
 
     def _sync_agents(self, observation: Observation) -> None:
         for departed in observation.departed_buses:
-            line_type = self._bus_settings.vtypes[departed.vtype]
+            delay_s = self._draw(self._initial_delay, departed.bus_id, "initial_delay")
+            load_pax = self._draw(self._load, departed.bus_id, "load")
             self._buses[departed.bus_id] = BusAgent(
                 self,
                 departed,
-                line_type=line_type,
-                load_pax=self._bus_settings.load_pax[line_type],
+                line_type=self._bus_settings.vtypes[departed.vtype],
+                initial_delay_s=0.0 if delay_s is None else delay_s,
+                load_pax=None if load_pax is None else round(load_pax),
                 timetable=self._timetable,
             )
         for arrival in observation.stop_arrivals:
@@ -193,6 +203,11 @@ class CorridorModel(mesa.Model):
             if bus is not None:
                 self.bus_trips.append(bus.finish_trip(exit_time_s))
                 bus.remove()
+
+    def _draw(self, distribution: Distribution | None, bus_id: str, quantity: str) -> float | None:
+        if distribution is None:
+            return None
+        return draw(distribution, seed=self._seed, bus_id=bus_id, quantity=quantity)
 
     def _snapshot(self, observation: Observation) -> Snapshot:
         return Snapshot(

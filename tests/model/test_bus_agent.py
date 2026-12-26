@@ -11,12 +11,19 @@ from src.model.types import DepartedBus, LineType, StopArrival, StopDeparture
 TIMETABLE = ReferenceTimetable({("L1", "stop_A"): 50.0, ("L1", "END"): 200.0})
 
 
-def _bus(timetable: ReferenceTimetable = TIMETABLE, depart_delay_s: float = 2.0) -> BusAgent:
+def _bus(
+    timetable: ReferenceTimetable = TIMETABLE, *, depart_delay_s: float = 2.0, initial: float = 0.0
+) -> BusAgent:
     departed = DepartedBus(
         "bus_L1.0", "bus", "L1", departure_s=102.0, depart_delay_s=depart_delay_s
     )
     return BusAgent(
-        mesa.Model(rng=1), departed, line_type=LineType.BUS, load_pax=40, timetable=timetable
+        mesa.Model(rng=1),
+        departed,
+        line_type=LineType.BUS,
+        initial_delay_s=initial,
+        load_pax=40,
+        timetable=timetable,
     )
 
 
@@ -26,8 +33,24 @@ def test_planned_departure_removes_the_insertion_delay() -> None:
     assert bus.entry_time_s == 102.0
 
 
-def test_delay_is_unknown_until_the_first_checkpoint() -> None:
-    assert _bus().state().schedule_delay_s is None
+def test_delay_at_the_entry_is_the_insertion_delay_plus_the_initial_delay() -> None:
+    assert _bus().state().schedule_delay_s == 2.0
+    assert _bus(initial=45.0).state().schedule_delay_s == 47.0
+
+
+def test_initial_delay_moves_the_schedule_back_and_not_the_bus() -> None:
+    bus = _bus(initial=45.0)
+    assert (bus.planned_departure_s, bus.entry_time_s) == (55.0, 102.0)
+    bus.arrive_at_stop(StopArrival("bus_L1.0", "stop_A", arrival_s=165.0))
+    assert bus.state().schedule_delay_s == 60.0  # 15 s without the initial delay
+    trip = bus.finish_trip(exit_time_s=330.0)
+    assert (trip.initial_delay_s, trip.travel_time_s, trip.total_delay_s) == (45.0, 228.0, 75.0)
+
+
+def test_a_stop_without_a_reference_time_keeps_the_last_known_delay() -> None:
+    bus = _bus(initial=45.0)
+    bus.arrive_at_stop(StopArrival("bus_L1.0", "stop_B", arrival_s=165.0))
+    assert bus.state().schedule_delay_s == 47.0
 
 
 def test_stop_arrival_updates_delay_and_state() -> None:

@@ -59,4 +59,4 @@ def test_every_stop_visit_has_the_scheduled_dwell_and_a_delay(toy_run: Path) -> 
     for visit in visits:
         assert float(visit["dwell_s"]) == DWELL_S
         assert visit["schedule_delay_s"] != ""
-        assert visit["load_pax"] in ("40", "80")
+        assert 0 <= int(visit["load_pax"]) <= 85

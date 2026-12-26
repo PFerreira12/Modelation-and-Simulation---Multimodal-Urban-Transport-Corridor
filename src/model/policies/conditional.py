@@ -1,26 +1,31 @@
 """S2: conditional bus priority (proposal, section 5).
 
-The bus makes the same request as in S1 (``priority_request``), but the request is kept only if
+A bus makes the same request as in S1 (``priority_request``), but it is eligible only if
 
-- the bus is late: ``schedule_delay_s > delay_threshold_s``; and
+- it is late: ``schedule_delay_s > delay_threshold_s``;
 - nobody who would have to wait is queueing too much: on every approach served by another phase
-  of the same intersection, the busiest lane queues fewer than ``queue_threshold_veh`` vehicles; and
-- optionally, the bus is full enough: ``load_pax > load_threshold_pax`` (off by default).
+  of the same intersection, the busiest lane queues fewer than ``queue_threshold_veh`` vehicles;
+- it is full enough: ``load_pax > load_threshold_pax`` (off by default).
+
+Each condition can be switched off (``use_delay``, ``use_queue``, ``use_load``). An eligible bus
+then has to beat the buses that need another phase of the same intersection (``competition.py``).
 
 A detector shorter than the queue threshold can never show a queue that long, so there a full
 detector already counts as too long. At a mid-block crossing only pedestrians would wait: there is
 no queue to check, and their minimum green is protected by the controller.
 
-Missing information never grants priority: a bus without a known delay (no reference timetable) or
-an intersection where vehicles have a green that is not monitored gets no request.
+Missing information never grants priority: an unknown load, or an intersection where vehicles have
+a green that is not monitored, does not meet its condition.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 
 from src.model.config import ConditionalParams, DetectionParams
-from src.model.policies.bus_priority import earliest_per_group, priority_request
+from src.model.policies.bus_priority import priority_request
+from src.model.policies.competition import Candidate, Rule, choose
 from src.model.types import ApproachState, BusState, PriorityRequest, Snapshot
 
 
@@ -62,50 +67,59 @@ def opposing_queues_ok(
     return True
 
 
-def bus_qualifies(bus: BusState, conditions: ConditionalParams) -> bool:
-    """Whether the bus is late enough and, if that condition is on, full enough.
+def is_eligible(
+    bus: BusState, request: PriorityRequest, snapshot: Snapshot, conditions: ConditionalParams
+) -> bool:
+    """Whether a bus meets every condition that is switched on.
 
     Args:
         bus: State of the requesting bus.
-        conditions: S2 thresholds.
+        request: Its request.
+        snapshot: Frozen state of the corridor.
+        conditions: S2 conditions.
 
     Returns:
-        True if every condition on the bus holds; an unknown delay or load never does.
+        True if all of them hold; also True if all of them are switched off.
     """
-    if conditions.load_threshold_pax is not None:
+    if conditions.use_delay and bus.schedule_delay_s <= conditions.delay_threshold_s:
+        return False
+    if conditions.use_load:
         if bus.load_pax is None or bus.load_pax <= conditions.load_threshold_pax:
             return False
-    return bus.schedule_delay_s is not None and bus.schedule_delay_s > conditions.delay_threshold_s
+    return not conditions.use_queue or opposing_queues_ok(
+        request, snapshot, conditions.queue_threshold_veh
+    )
 
 
 @dataclass(frozen=True)
 class ConditionalBusPriorityPolicy:
-    """Request priority only for late buses that hold up nobody too much (scenario S2).
+    """Request priority only for buses that meet the conditions and beat their rivals (S2).
 
     Attributes:
         detection: Detection parameters (same as S1).
-        conditions: S2 thresholds.
+        conditions: Conditions a bus has to meet.
+        rule: Competition rule, ``None`` to ignore other buses.
     """
 
     detection: DetectionParams
     conditions: ConditionalParams
+    rule: Rule | None
 
     def decide(self, snapshot: Snapshot) -> list[PriorityRequest]:
-        """Return the S1 requests that satisfy the S2 conditions.
+        """Return one request per signal group where a bus is eligible.
 
         Args:
             snapshot: Frozen state of the corridor.
 
         Returns:
-            At most one priority request per signal group, earliest arrival first.
+            At most one priority request per signal group; one that lost against a rival is
+            included so that the controller can log it.
         """
-        requests = []
+        candidates: dict[str, list[Candidate]] = defaultdict(list)
         for bus in snapshot.buses:
             request = priority_request(bus, self.detection)
-            if (
-                request is not None
-                and bus_qualifies(bus, self.conditions)
-                and opposing_queues_ok(request, snapshot, self.conditions.queue_threshold_veh)
-            ):
-                requests.append(request)
-        return earliest_per_group(requests)
+            if request is not None:
+                eligible = is_eligible(bus, request, snapshot, self.conditions)
+                candidates[request.group_id].append(Candidate(bus, request, eligible))
+        chosen = (choose(group, self.rule) for group in candidates.values())
+        return [request for request in chosen if request is not None]

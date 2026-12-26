@@ -24,14 +24,17 @@ logger = logging.getLogger(__name__)
 class BusAgent(mesa.Agent):
     """One bus (conventional or MetroBus) from insertion until it leaves the network.
 
-    SUMO moves the bus; the agent keeps what SUMO does not know: the delay against the reference
-    timetable and the on-board load. Delay is updated at each checkpoint (stop arrival, exit).
+    SUMO moves the bus; the agent keeps what SUMO does not know: how late the bus is and how many
+    passengers it carries. The delay is known when the bus enters and updated at every stop that
+    has a reference time. An initial delay only moves the bus's schedule back; it does not change
+    when or how the bus drives.
 
     Args:
         model: The Mesa model the agent belongs to.
         departed: Insertion event read from SUMO.
         line_type: Conventional bus or MetroBus.
-        load_pax: Passengers on board, ``None`` if unknown (constant until the StopAgent exists).
+        initial_delay_s: Delay the bus already had when it reached the network (s).
+        load_pax: Passengers on board during the whole trip, ``None`` if unknown.
         timetable: Reference timetable (may be empty).
     """
 
@@ -41,6 +44,7 @@ class BusAgent(mesa.Agent):
         departed: DepartedBus,
         *,
         line_type: LineType,
+        initial_delay_s: float,
         load_pax: int | None,
         timetable: ReferenceTimetable,
     ) -> None:
@@ -49,9 +53,10 @@ class BusAgent(mesa.Agent):
         self.line_id = departed.line_id
         self.line_type = line_type
         self.load_pax = load_pax
+        self.initial_delay_s = initial_delay_s
         self.entry_time_s = departed.departure_s
-        self.planned_departure_s = departed.departure_s - departed.depart_delay_s
-        self.schedule_delay_s: float | None = None
+        self.schedule_delay_s = departed.depart_delay_s + initial_delay_s
+        self.planned_departure_s = departed.departure_s - self.schedule_delay_s
         self.speed_mps = 0.0
         self.approach: BusApproach | None = None
         self._timetable = timetable
@@ -133,4 +138,5 @@ class BusAgent(mesa.Agent):
             total_delay_s=schedule_delay_s(exit_time_s, self.planned_departure_s, planned_travel_s),
             stops_served=self._stops_served,
             load_pax=self.load_pax,
+            initial_delay_s=self.initial_delay_s,
         )
