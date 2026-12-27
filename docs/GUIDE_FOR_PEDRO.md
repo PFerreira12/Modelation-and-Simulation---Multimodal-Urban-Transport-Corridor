@@ -1,5 +1,7 @@
 # Guide for the experiments
 
+> For the completed experiments and outstanding research questions, see the [review for Pedro](guide_review.md) (Portuguese). The original handover follows.
+
 For Pedro. This page says what the three policies do, what you can change, how to run and compare setups, and what is left to do. You do not need to know Mesa.
 
 First, once per machine:

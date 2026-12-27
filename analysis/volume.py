@@ -51,13 +51,23 @@ def traffic(path):
 def collect(baseline, trials):
     jobs = [("default", p, "peak", seed) for seed in range(1, 11) for p in POLICIES]
     jobs.extend(plan())
+
+    def source(label, seed):
+        return baseline if label == "default" else trials
+
+    return collect_jobs(jobs, {"default": REFERENCE, **SCALES}, source)
+
+
+def collect_jobs(jobs, scales, source_for, extra=None):
+    """Check comparable inputs across batches, retaining one observation per run."""
+    jobs = list(jobs)
     reference = bus_signature = None
     routes, rows, bus_draws = {}, [], {}
     for label, policy, demand, seed in jobs:
-        root = baseline if label == "default" else trials
+        root = source_for(label, seed)
         path = root / "boavista" / label / f"{policy}_{demand}_{seed}"
         cfg = yaml.safe_load((path / "config_resolved.yaml").read_text())
-        scale = SCALES.get(label, REFERENCE)
+        scale = scales[label]
         if cfg["demand"]["peak"].pop("car_scale") != scale or cfg["network"]["warm_up_s"] != 900:
             raise ValueError(f"Wrong demand or warm-up in {path}")
         run = cfg.pop("run")
@@ -93,7 +103,7 @@ def collect(baseline, trials):
         if any(people[k] != row[k] for k in ("bus_trips", "car_trips")):
             raise ValueError(f"Trip count mismatch in {path}")
         rows.append(dict(**row, car_scale=scale, car_routes=count, planned_cars_h=rate,
-                         **traffic(path)) | people)
+                         **traffic(path)) | people | (extra(path) if extra else {}))
     if len({key for key, _, _ in routes.values()}) != len(routes):
         raise ValueError("Two demand levels share a route file")
     validate(rows, set(jobs))
