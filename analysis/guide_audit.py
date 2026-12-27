@@ -9,7 +9,7 @@ import pandas as pd
 import yaml
 
 from experiments import (run_baseline, run_competition, run_delay, run_detection,
-                         run_queues, run_combinations,
+                         run_queues, run_combinations, run_drain,
                          run_extension, run_high_demand, run_lockout, run_volume)
 from src.model.config import REPO_ROOT, load_scenario_config, scenario_settings
 from src.simulation.build_demand import fingerprint
@@ -25,6 +25,7 @@ BATCHES = [
     (run_high_demand, run_high_demand.high_demand_command),
     (run_queues, run_queues.queue_command),
     (run_combinations, run_combinations.combined_command),
+    (run_drain, run_drain.drain_command),
 ]
 
 
@@ -40,7 +41,7 @@ def audit(batches=BATCHES):
         root = module.DEFAULT_OUT
         frame = pd.read_csv(root / "summary.csv")
         jobs = set(module.plan())
-        run_baseline.validate(frame.to_dict("records"), jobs)
+        run_baseline.validate(frame.to_dict("records"), jobs, end_s=getattr(module, "END_S", 4500))
         for row in frame.itertuples():
             job = (row.label, row.policy, row.demand, row.seed)
             folder = root / "boavista" / row.label / f"{row.policy}_{row.demand}_{row.seed}"
@@ -51,10 +52,13 @@ def audit(batches=BATCHES):
             if any(meta["signal_audit"].values()) or tuple(meta[k] for k in
                     ("label", "policy", "demand", "seed")) != job:
                 raise ValueError(f"Bad metadata or signal violation in {folder}")
+            if cfg["network"]["end_s"] != row.end_s:
+                raise ValueError(f"Unexpected horizon in {folder}")
+            comparable = dict(cfg["network"], end_s=4500)
             if network is None:
-                network = cfg["network"]
-            if (cfg["network"] != network or network["sumo_version"] != row.sumo_version
-                    or network["warm_up_s"] != 900 or network["end_s"] != 4500
+                network = comparable
+            if (comparable != network or network["sumo_version"] != row.sumo_version
+                    or network["warm_up_s"] != 900
                     or network["step_length_s"] != .5):
                 raise ValueError(f"Inconsistent network or SUMO version in {folder}")
             if any(cfg[k] != v for k, v in expected(overrides).items()):

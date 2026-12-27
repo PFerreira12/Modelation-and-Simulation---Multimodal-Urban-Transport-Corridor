@@ -36,19 +36,19 @@ def command(out, label, policy, demand, seed):
     return args
 
 
-def validate(rows, expected=None):
+def validate(rows, expected=None, *, end_s=4500):
     if expected is None:
         expected = set(plan())
     actual = {(r["label"], r["policy"], r["demand"], r["seed"]) for r in rows}
     if actual != expected or len(rows) != len(expected):
         raise ValueError("Missing, duplicate or unexpected runs")
     for row in rows:
-        if (row["network"] != "boavista" or row["end_s"] != 4500
+        if (row["network"] != "boavista" or row["end_s"] != end_s
                 or not row["signals_safe"] or not row["bus_trips"] or not row["car_trips"]):
             raise ValueError(f"Invalid baseline run: {row}")
 
 
-def run_batch(description, default_out, jobs, make_command, *, prepare=None):
+def run_batch(description, default_out, jobs, make_command, *, prepare=None, end_s=4500):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--out", type=Path, default=default_out)
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
@@ -81,7 +81,7 @@ def run_batch(description, default_out, jobs, make_command, *, prepare=None):
                 future.cancel()
 
     rows = summarise(args.out)
-    validate(rows, set(jobs))
+    validate(rows, set(jobs), end_s=end_s)
     with (args.out / SUMMARY_FILE).open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
