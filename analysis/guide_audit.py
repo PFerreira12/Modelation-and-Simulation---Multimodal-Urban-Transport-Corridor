@@ -9,6 +9,7 @@ import pandas as pd
 import yaml
 
 from experiments import (run_baseline, run_competition, run_delay, run_detection,
+                         run_queues, run_combinations,
                          run_extension, run_high_demand, run_lockout, run_volume)
 from src.model.config import REPO_ROOT, load_scenario_config, scenario_settings
 from src.simulation.build_demand import fingerprint
@@ -22,6 +23,8 @@ BATCHES = [
     (run_competition, run_competition.competition_command),
     (run_volume, run_volume.volume_command),
     (run_high_demand, run_high_demand.high_demand_command),
+    (run_queues, run_queues.queue_command),
+    (run_combinations, run_combinations.combined_command),
 ]
 
 
