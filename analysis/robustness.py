@@ -67,7 +67,10 @@ def drainage():
         if not full.loc[short.index].equals(short):
             raise ValueError(f"Original trips changed in {folder}")
         setup = dict(fixed="S0", bus_priority="S1", conditional="S2")[r.policy]
-        for window, frame in [("cutoff", short), ("drain", full)]:
+        inclusive = trips(folder, include_late=True) if stats["late_entries"] else full
+        if len(inclusive) - len(full) != stats["late_entries"]:
+            raise ValueError(f"Late entries do not reconcile in {folder}")
+        for window, frame in [("cutoff", short), ("drain", full), ("inclusive", inclusive)]:
             yield dict(car_scale=scale, seed=r.seed, setup=setup, window=window,
                        seconds=weighted(frame, CAR_OCCUPANCY, 1), count=len(frame),
                        teleports=r.teleports, **stats)

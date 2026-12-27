@@ -49,3 +49,14 @@ def test_robustness_checks_pairing():
     assert rows[-1]["mean"] == 1
     with pytest.raises(ValueError):
         list(paired(data.iloc[1:], ["scale", "window"], 2))
+
+
+def test_late_entries_are_separate_from_hour_cohort(tmp_path):
+    from analysis.equity import trips
+
+    (tmp_path / "bus_trips.csv").write_text("bus_id,line_id\n")
+    (tmp_path / "tripinfo.xml").write_text(
+        '<tripinfos><tripinfo id="A_to_B.1" depart="4500" departDelay="1" '
+        'vType="car" duration="50" timeLoss="3"/></tripinfos>')
+    assert trips(tmp_path).empty
+    assert trips(tmp_path, include_late=True).scheduled.iloc[0] == 4499

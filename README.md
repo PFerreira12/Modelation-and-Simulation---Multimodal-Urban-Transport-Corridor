@@ -1,95 +1,38 @@
-# Multimodal Urban Transport Corridor Simulation
+# Prioridade semafórica na Avenida da Boavista
 
-Projeto académico de Modelling and Simulation para preparar uma simulação microscópica de um corredor urbano multimodal no Porto, aproximadamente entre a Rotunda da Boavista e a zona do Bessa.
+Projeto de Modelação e Simulação da FEUP. Comparamos três políticas num corredor de cerca de 3 km no Porto. O [relatório de experiências](docs/relatorio.md) apresenta os resultados, as hipóteses e os comandos de reprodução. A [revisão do guia do André](docs/guide_review.md) liga cada experiência à respetiva análise.
 
-Nesta fase o objetivo é apenas criar uma base técnica pequena e testável: Python deve conseguir lançar o SUMO, controlar a simulação via TraCI e avançar uma rede mínima de teste.
+| Política | Nome na linha de comandos | Decisão |
+|---|---|---|
+| S0 | `fixed` | Manter o plano fixo. |
+| S1 | `bus_priority` | Pedir prioridade quando se aproxima um autocarro elegível. |
+| S2 | `conditional` | Exigir também atraso superior a 30 s e filas curtas nos acessos que teriam de esperar. |
 
-## Arquitetura
+O SUMO simula o trânsito. A cada 0,5 s os agentes Mesa recebem o estado da rede através de TraCI ou libsumo. Os controladores dos 13 grupos semafóricos podem prolongar ou antecipar o verde, respeitando as restrições de segurança. A [especificação ODD](docs/ODD.md) descreve os agentes e a [configuração](config/scenarios.yaml) documenta as hipóteses. As cargas e os horários dos autocarros são simulados. A rede não inclui o MetroBus.
 
-```text
-OpenStreetMap
-    |
-SUMO
-    | TraCI
-Python integration layer
-    |
-Mesa
-    |
-Data collection / experiments / analysis
-```
+## Executar
 
-Responsabilidades iniciais:
-
-- SUMO é a fonte de verdade temporal e física da simulação: movimento dos veículos, car-following, lane changing, junctions, semáforos e filas.
-- TraCI fica encapsulado em `src/integration/sumo_interface.py`.
-- Mesa fica reservado para agentes e decisões de nível superior. Nesta fase só é preparado estruturalmente.
-- O projeto ainda não implementa prioridade semafórica, agentes inteligentes, OpenStreetMap ou análise estatística.
-
-## Estrutura
-
-```text
-config/                  Configuração de cenários
-network/
-  raw/                   Dados de rede originais futuros
-  final/                 Redes SUMO finais futuras
-sumo/
-  routes/                Ficheiros de rotas SUMO
-  additional/            Ficheiros adicionais SUMO
-  configs/               Ficheiros .sumocfg
-src/
-  model/
-    agents/              Agentes Mesa futuros
-    policies/            Políticas futuras
-  integration/           Integração com SUMO/TraCI
-  simulation/            Execução de simulações
-  data/                  Recolha/transformação de dados futura
-experiments/             Experiências reproduzíveis
-results/
-  raw/                   Saídas geradas brutas
-  processed/             Resultados processados
-analysis/                Notebooks/scripts de análise futura
-tests/                   Testes automatizados
-```
-
-## Instalação
-
-Instala primeiro o SUMO no sistema e confirma que os comandos `sumo` e `netconvert` estão acessíveis no terminal.
-
-No Windows PowerShell:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-Em macOS/Linux:
+Na raiz do repositório, com Python 3.11 em Linux, criar um ambiente e correr a demonstração.
 
 ```bash
-python -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python build_and_run.py
 ```
 
-## Testes iniciais
-
-Executa o smoke test com:
+O ambiente inclui SUMO 1.28.0 e Mesa 3.3.1. Existe também a opção de [instalação com Conda](docs/how_to_build_and_run.md).
 
 ```bash
-python -m pytest
+python -m src.simulation.run --policy conditional --demand peak --seed 1
+python -m pytest -q tests
 ```
 
-O teste cria uma rede SUMO mínima a partir dos ficheiros em `tests/fixtures/sumo_smoke/`, inicia o SUMO em modo headless, avança a simulação via TraCI e confirma que pelo menos um veículo é observado durante a execução.
+## Navegar
 
-Se `mesa`, `traci`, `sumolib`, `sumo` ou `netconvert` não estiverem disponíveis, o teste é marcado como skipped com a razão correspondente.
+- [Guia original para o Pedro](docs/GUIDE_FOR_PEDRO.md) e [execução de experiências](docs/running_experiments.md)
+- [Esquema dos dados](docs/output_schema.md) e [tempo por pessoa](docs/passengers.md)
+- [Plano da validação independente](docs/validation_plan.md) e [relatório](docs/relatorio.md)
+- [English overview](README_EN.md)
 
-## Milestones iniciais
-
-1. Base do repositório, interface TraCI e smoke test SUMO.
-2. Importação controlada de uma rede OpenStreetMap do corredor real.
-3. Cenário base com semáforos fixos.
-4. Integração Mesa para decisões de nível superior.
-5. Cenários Bus Priority e Conditional Bus Priority.
-6. Recolha de métricas e análise comparativa.
+Os lotes gravam os resultados em `results/raw/`. As análises produzem tabelas e figuras em `results/processed/`. Os resultados gerados ficam fora do Git. Cada lote exige uma pasta de destino nova ou vazia para preservar o trabalho anterior.

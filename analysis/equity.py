@@ -11,7 +11,7 @@ from analysis.passengers import CAR_OCCUPANCY
 from experiments.run_combinations import DEFAULT_OUT, SEEDS, SETUPS
 
 
-def trips(path):
+def trips(path, *, include_late=False):
     buses = pd.read_csv(path / "bus_trips.csv", index_col="bus_id", dtype={"line_id": str})
     if not buses.index.is_unique:
         raise ValueError(f"Duplicate buses in {path}")
@@ -19,7 +19,7 @@ def trips(path):
     for element in ET.parse(path / "tripinfo.xml").iter("tripinfo"):
         a = element.attrib
         start = float(a["depart"])
-        if not 900 <= start < 4500:
+        if start < 900 or (start >= 4500 and not include_late):
             continue
         key = a["id"]
         duration = float(a["duration"])

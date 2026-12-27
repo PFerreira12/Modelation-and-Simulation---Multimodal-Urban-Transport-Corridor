@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import xml.etree.ElementTree as ET
 from functools import lru_cache
 from pathlib import Path
 
@@ -87,6 +88,14 @@ def main():
         teleports=("teleports", "sum"), affected_runs=("teleports", lambda s: (s > 0).sum()),
         sumo_version=("sumo_version", "first"),
     )
+    safety = []
+    for r in runs.itertuples():
+        path = Path("results/raw") / r.batch / "boavista" / r.label / f"{r.policy}_{r.demand}_{r.seed}"
+        stats = ET.parse(path / "statistics.xml")
+        if int(stats.find("teleports").get("total")) != r.teleports:
+            raise ValueError(f"Inconsistent teleport count in {path}")
+        safety.append(dict(batch=r.batch, **{k: int(v) for k, v in stats.find("safety").items()}))
+    inventory = inventory.join(pd.DataFrame(safety).groupby("batch").sum())
     inventory.to_csv(args.out / "inventory.csv")
     runs.loc[runs.teleports > 0].to_csv(args.out / "teleports.csv", index=False)
     grouped = runs.groupby(["batch", "label", "demand", "policy"])

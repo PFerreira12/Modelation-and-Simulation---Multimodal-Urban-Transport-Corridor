@@ -17,23 +17,25 @@ Este documento acompanha o [guia original](GUIDE_FOR_PEDRO.md). Os resultados re
 | Tempo por pessoa | [Ocupação automóvel do INE, viagens e cargas simuladas](passengers.md) | Reanálise |
 | Aquecimento | [Quatro cortes e perfis temporais](warmup.md) | Reanálise |
 
-São 920 execuções armazenadas. As tabelas reutilizam controlos e não devem ser somadas. Na procura baixa, a referência e a variante sem atraso inicial coincidem por construção. As dez repetições para analisar a competição não aumentam o tamanho da amostra.
+Os oito lotes acima somam 920 execuções. As fases seguintes acrescentam 450, num total de 1370. As tabelas reutilizam controlos e não devem ser somadas. Na procura baixa, a referência e a variante sem atraso inicial coincidem por construção. As dez repetições para analisar a competição não aumentam o tamanho da amostra.
 
-Cada análise tem gráficos e diferenças emparelhadas por semente com intervalos de confiança. A análise do aquecimento mantém o fim fixo e testa a sensibilidade a excluir mais viagens. O corte aos 900 s ainda inclui a transição da procura automóvel de 75% para 100%. Estabilidade em regime permanente continua por demonstrar.
+As análises exploratórias têm gráficos e diferenças emparelhadas por semente com intervalos de confiança. A análise do aquecimento mantém o fim fixo e testa a sensibilidade a excluir mais viagens. O corte aos 900 s ainda inclui a transição da procura automóvel de 75% para 100%. Estabilidade em regime permanente continua por demonstrar.
 
 ## Verificação local
 
 Executar `python -m analysis.guide_audit` após gerar todos os lotes, mantendo os ficheiros de procura. A verificação cruza os planos com as linhas dos resumos e compara cada configuração guardada com os argumentos da experiência. Confere a versão do SUMO, a rede, os tempos, a auditoria semafórica e os identificadores de conteúdo dos ficheiros de entrada. Em `results/processed/guide_audit/` ficam o inventário por lote, as simulações com reposicionamentos e as médias e medianas de tempo perdido por configuração.
 
-As 920 execuções passaram a auditoria semafórica e usaram SUMO 1.28.0. Houve 14 reposicionamentos em 10 execuções. A contagem inclui o mesmo evento repetido nas duas variantes equivalentes de procura baixa.
+As 1370 execuções passaram a auditoria semafórica e usaram SUMO 1.28.0. Houve 20 reposicionamentos em 15 execuções. A contagem inclui o mesmo evento repetido nas duas variantes equivalentes de procura baixa.
 
-Os dados brutos e os gráficos gerados estão excluídos do Git. As instruções de reprodução estão nos documentos acima. O [README em inglês](../README_EN.md) apresenta a arquitetura atual. O README em português ainda descreve o protótipo inicial.
+## Estudos complementares concluídos
 
-## O que falta investigar
+| Pergunta | Execuções novas | Análise |
+|---|---:|---|
+| A condição de fila explica a aproximação de S1 e S2? | 180 | `analysis.queues` |
+| As melhores combinações repetem os ganhos em sementes novas? | 210 | `analysis.combinations` e [plano](validation_plan.md) |
+| Que linhas e origens ganham ou perdem tempo? | Reanálise | `analysis.equity` |
+| Quanto contam as ocupações e as viagens incompletas? | 60 | `analysis.robustness` |
 
-As cinco experiências enumeradas na secção 5 e as tarefas analíticas da secção 6 estão cobertas. A coluna de sugestões da secção 2 é mais ampla. Os controlos abaixo servem para responder a perguntas adicionais. A regra personalizada de passageiros da secção 5 é um exemplo de extensão opcional.
+As cinco experiências da secção 5 e as tarefas analíticas da secção 6 do [guia original](GUIDE_FOR_PEDRO.md) estão cobertas. A regra personalizada de passageiros é uma extensão opcional. A secção 2 inclui outras sugestões de parâmetros que não foram todas testadas.
 
-1. **Separar o efeito da fila do efeito do atraso.** Usar S2 a 0,45 e 0,50 com a condição de fila ativa e desativada, cruzando com atraso inicial ativo e desativado. Manter a condição de atraso e os outros parâmetros. Medir a diferença S1–S2, filas em G17 e impactos nas vias laterais. Com 30 sementes, reutilizam-se os dois grupos atuais e são precisas 180 novas execuções. Evitar confundir desligar a condição de fila com mudar a definição dos detetores.
-2. **Testar combinações em sementes independentes.** Comparar S1 com 0 e 90 s entre prioridades e S2 com 45 e 90 s, cruzados em S2 com limiares de atraso de 15 e 30 s. Usar sementes novas para evitar escolher e avaliar a configuração nos mesmos dados. Fixar antes do teste os critérios de tempo por pessoa, filas laterais e número de intervenções.
-3. **Medir a sensibilidade à ocupação e ao fim da observação.** Reponderar os tempos com outras ocupações automóveis sem repetir o SUMO. Para verificar o efeito das viagens longas excluídas, encerrar as entradas aos 4500 s e deixar escoar a rede até concluir as viagens iniciadas na hora. Isto requer uma experiência nova.
-4. **Preparar a entrega.** Consolidar as figuras e tabelas num relatório com versões e comandos, atualizar a página inicial em português e arquivar os resumos com o trabalho entregue. Indicar que os horários, volumes e planos são sintéticos ou modelados, que os passageiros não alteram a duração das paragens e que o MetroBus e os peões como agentes estão ausentes. Não extrapolar o resultado para a operação real sem dados locais.
+O [relatório](relatorio.md) contém resultados, limitações, propostas de trabalho futuro e comandos para reproduzir o estudo e gerar o PDF e o arquivo. Os resultados gerados ficam fora do Git. O [README](../README.md) descreve a arquitetura atual.
