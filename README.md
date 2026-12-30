@@ -1,5 +1,7 @@
 # Prioridade semafórica na Avenida da Boavista
 
+[Relatório em PDF](docs/entrega/boavista.pdf) · [Resultados e documentação em ZIP](docs/entrega/boavista.zip)
+
 Projeto de Modelação e Simulação da FEUP. Comparamos três políticas num corredor de cerca de 3 km no Porto. O [relatório de experiências](docs/relatorio.md) apresenta os resultados, as hipóteses e os comandos de reprodução. A [revisão do guia do André](docs/guide_review.md) liga cada experiência à respetiva análise.
 
 | Política | Nome na linha de comandos | Decisão |
@@ -35,4 +37,4 @@ python -m pytest -q tests
 - [Plano da validação independente](docs/validation_plan.md) e [relatório](docs/relatorio.md)
 - [English overview](README_EN.md)
 
-Os lotes gravam os resultados em `results/raw/`. As análises produzem tabelas e figuras em `results/processed/`. Os resultados gerados ficam fora do Git. Cada lote exige uma pasta de destino nova ou vazia para preservar o trabalho anterior.
+Os lotes gravam os resultados em `results/raw/`. As análises produzem tabelas e figuras em `results/processed/`. A pasta `docs/entrega/` guarda uma cópia do PDF e do ZIP das 1370 simulações. Os ficheiros gerados em `results/` ficam fora do Git. Cada lote exige uma pasta de destino nova ou vazia para preservar o trabalho anterior.
